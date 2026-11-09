@@ -43,10 +43,10 @@ message with string content."
     (is (null (nth-value 1 (gethash "max_tokens" body))))))
 
 (test openai-encode-omits-optional-parameters-when-unset
-  "temperature, top_p, stop, tools, and stream must be genuinely absent keys
-(not present-with-value-null) when the caller never set them -- mirrors the
-existing max_tokens absence coverage, extended to the rest of the optional
-fields."
+  "temperature, top_p, stop, tools, stream, response_format, grammar and
+chat_template_kwargs must be genuinely absent keys (not present-with-value-
+null) when the caller never set them -- mirrors the existing max_tokens
+absence coverage, extended to the rest of the optional fields."
   (let* ((p (test-openai-provider))
          (c (llm:make-conversation :messages (list (llm:make-message :user "hi"))))
          (body (json:parse (llm:encode-request p c))))
@@ -54,7 +54,77 @@ fields."
     (is (null (nth-value 1 (gethash "top_p" body))))
     (is (null (nth-value 1 (gethash "stop" body))))
     (is (null (nth-value 1 (gethash "tools" body))))
-    (is (null (nth-value 1 (gethash "stream" body))))))
+    (is (null (nth-value 1 (gethash "stream" body))))
+    (is (null (nth-value 1 (gethash "response_format" body))))
+    (is (null (nth-value 1 (gethash "grammar" body))))
+    (is (null (nth-value 1 (gethash "chat_template_kwargs" body))))))
+
+(defun openai-body-with (parameters)
+  "The encoded request body for a one-message conversation with PARAMETERS."
+  (json:parse
+   (llm:encode-request
+    (test-openai-provider)
+    (llm:make-conversation :messages (list (llm:make-message :user "hi"))
+                           :parameters parameters))))
+
+(test openai-encode-sends-a-response-format
+  "A json-schema-format value goes out as response_format, named \"reply\"
+unless the caller names it."
+  (let* ((schema (json:jobject :type "object"))
+         (body (openai-body-with
+                (list :response-format (llm:json-schema-format schema)))))
+    (is (string= "json_schema" (json:jget body "response_format" "type")))
+    (is (string= "reply"
+                 (json:jget body "response_format" "json_schema" "name")))
+    (is (string= "object"
+                 (json:jget body "response_format" "json_schema"
+                            "schema" "type"))))
+  (let* ((schema (json:jobject :type "object"))
+         (body (openai-body-with
+                (list :response-format
+                      (llm:json-schema-format schema :name "summary")))))
+    (is (string= "summary"
+                 (json:jget body "response_format" "json_schema" "name")))))
+
+(test openai-encode-sends-a-grammar
+  (let ((body (openai-body-with (list :grammar "root ::= \"yes\""))))
+    (is (string= "root ::= \"yes\"" (json:jget body "grammar")))))
+
+(test openai-encode-sends-chat-template-kwargs
+  "A plist goes through json:jobject, so :false is a present key whose value
+is false -- gethash's second value tells it apart from absence. A hash table
+passes through unchanged."
+  (let ((thinking (json:jget
+                   (openai-body-with '(:chat-template-kwargs
+                                       (:enable-thinking :false)))
+                   "chat_template_kwargs")))
+    (is (eq t (nth-value 1 (gethash "enable_thinking" thinking))))
+    (is (null (gethash "enable_thinking" thinking))))
+  (is (string= "low"
+               (json:jget (openai-body-with
+                           '(:chat-template-kwargs (:reasoning-effort "low")))
+                          "chat_template_kwargs" "reasoning_effort")))
+  (let ((table (make-hash-table :test 'equal)))
+    (setf (gethash "reasoning_effort" table) "high")
+    (is (string= "high"
+                 (json:jget (openai-body-with
+                             (list :chat-template-kwargs table))
+                            "chat_template_kwargs" "reasoning_effort")))))
+
+(test ask-openai-sends-response-format-and-grammar
+  (with-fake-driver (d (:status 200 :body (openai-response-fixture)))
+    (let ((llm:*provider* (test-openai-provider)))
+      (llm:ask "hi"
+               :response-format (llm:json-schema-format
+                                 (json:jobject :type "object"))
+               :grammar "root ::= \"ok\""
+               :chat-template-kwargs '(:enable-thinking :false))
+      (let ((body (last-request-body d)))
+        (is (string= "json_schema"
+                     (json:jget body "response_format" "type")))
+        (is (string= "root ::= \"ok\"" (json:jget body "grammar")))
+        (let ((kwargs (json:jget body "chat_template_kwargs")))
+          (is (eq t (nth-value 1 (gethash "enable_thinking" kwargs)))))))))
 
 (test openai-encode-tool
   (with-clean-registry
@@ -289,3 +359,26 @@ not NIL."
     (is (eq :ignore
             (llm:parse-stream-event (test-openai-provider)
                                     (sse:make-sse-event nil data))))))
+
+(test response-reasoning-reads-the-payload
+  (let ((r (llm:decode-response
+            (test-openai-provider)
+            (json:parse "{\"choices\":[{\"message\":
+              {\"role\":\"assistant\",\"content\":\"pong\",
+               \"reasoning_content\":\"think\"},
+              \"finish_reason\":\"stop\"}]}"))))
+    (is (string= "think" (llm:response-reasoning r)))
+    (is (string= "pong" (llm:response-text r)))))
+
+(test response-reasoning-is-nil-without-one
+  (let ((p (test-openai-provider)))
+    (is (null (llm:response-reasoning
+               (llm:decode-response p (json:parse (openai-response-fixture))))))
+    (is (null (llm:response-reasoning
+               (llm:decode-response
+                p (json:parse "{\"choices\":[{\"message\":
+                  {\"content\":\"pong\",\"reasoning_content\":\"\"},
+                  \"finish_reason\":\"stop\"}]}")))))
+    (is (null (llm:response-reasoning
+               (make-instance 'llm:response
+                              :content (list (llm:make-text-part "x"))))))))

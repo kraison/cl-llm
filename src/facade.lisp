@@ -24,9 +24,15 @@ default model a property of the provider rather than a global constant.")
 The bound is not a nicety: without it a model that keeps requesting tools loops
 forever, burning tokens.")
 
-(defun collect-parameters (&key temperature max-tokens top-p stop)
+(defun collect-parameters (&key temperature max-tokens top-p stop
+                                response-format grammar chat-template-kwargs)
   "Build the conversation parameter plist, omitting unset values."
   (let ((parameters '()))
+    (when chat-template-kwargs
+      (setf (getf parameters :chat-template-kwargs) chat-template-kwargs))
+    (when grammar (setf (getf parameters :grammar) grammar))
+    (when response-format
+      (setf (getf parameters :response-format) response-format))
     (when stop (setf (getf parameters :stop) stop))
     (when top-p (setf (getf parameters :top-p) top-p))
     (when max-tokens (setf (getf parameters :max-tokens) max-tokens))
@@ -65,18 +71,28 @@ When TOOLS is non-nil the tool loop runs to completion before returning."
                         (stop *stop*)
                         (system *system*)
                         (tools *tools*)
-                        (max-tool-turns *max-tool-turns*))
+                        (max-tool-turns *max-tool-turns*)
+                        (response-format nil)
+                        (grammar nil)
+                        (chat-template-kwargs nil))
   "Ask PROMPT and return (values TEXT RESPONSE).
 The single-shot entry point: it builds a throwaway conversation. Use
-MAKE-CONVERSATION and SEND to keep history across turns."
+MAKE-CONVERSATION and SEND to keep history across turns. RESPONSE-FORMAT,
+GRAMMAR and CHAT-TEMPLATE-KWARGS are OpenAI-compatible only; see
+COLLECT-PARAMETERS."
   (let ((conversation (make-conversation
                        :provider provider
                        :model model
                        :system system
-                       :parameters (collect-parameters :temperature temperature
-                                                       :max-tokens max-tokens
-                                                       :top-p top-p
-                                                       :stop stop))))
+                       :parameters (collect-parameters
+                                    :temperature temperature
+                                    :max-tokens max-tokens
+                                    :top-p top-p
+                                    :stop stop
+                                    :response-format response-format
+                                    :grammar grammar
+                                    :chat-template-kwargs
+                                    chat-template-kwargs))))
     (let ((response (send conversation prompt :tools tools
                                               :max-tool-turns max-tool-turns)))
       (values (response-text response) response))))

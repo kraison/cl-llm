@@ -239,6 +239,37 @@ Second value: a function returning how many requests it has had."
          (left (let ((*read-eval* nil)) (read-from-string result))))
     (is (and (realp left) (<= left 60)) "time-left was ~s" result)))
 
+(test a-persona-accepts-the-new-parameters
+  ;; The shape and reasoning keys pass MAKE-PERSONA, reach the run's
+  ;; conversation, and encode for an openai-compatible endpoint.
+  (let* ((params (list :response-format
+                       (llm:json-schema-format (json:jobject :type "object"))
+                       :grammar "root ::= \"yes\""
+                       :chat-template-kwargs '(:enable-thinking :false)))
+         (seen nil)
+         (provider (llm:make-mock-provider
+                    :responder (lambda (conversation)
+                                 (setf seen conversation)
+                                 (text-response "yes"))))
+         (r (harness:run-persona
+             (harness:make-persona :name "t-params" :provider provider
+                                   :parameters params)
+             "x"))
+         (body (json:parse
+                (llm:encode-request
+                 (make-instance 'llm:openai-compatible-provider
+                                :base-url "http://x/v1" :model "m")
+                 seen))))
+    (is (eq :end-turn (harness:run-stop-reason r)))
+    (is (equal params (llm:conversation-parameters seen)))
+    (is (string= "json_schema" (json:jget body "response_format" "type")))
+    (is (string= "root ::= \"yes\"" (json:jget body "grammar")))
+    (is (eq t (nth-value 1 (gethash "enable_thinking"
+                                    (json:jget body "chat_template_kwargs")))))
+    (signals harness:persona-error
+      (harness:make-persona :name "t-bogus" :provider provider
+                            :parameters '(:bogus 1)))))
+
 (test run-borrowed-conversation-model-is-lent
   ;; Final review: a borrowed conversation's :model must not override
   ;; the persona's provider for the run, and comes back afterwards.

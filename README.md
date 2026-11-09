@@ -138,7 +138,9 @@ response and parses back a numeric score.
   (cl-llm:ask "hi"))
 ```
 
-Non-streaming tool use is fully supported against OpenAI-compatible endpoints.
+Non-streaming tool use is fully supported against OpenAI-compatible endpoints,
+which also take `:response-format` (a JSON schema), `:grammar` and
+`:chat-template-kwargs` (such as `(:enable-thinking :false)`) as parameters.
 Streaming tool calls are not: `parse-stream-event` terminates the stream
 cleanly on a `tool_calls` delta but does not assemble it into a tool-use part,
 so a streamed response that needs tool use should fall back to `chat-request`.

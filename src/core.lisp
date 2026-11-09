@@ -106,6 +106,13 @@ decoded JSON arguments, keyed by string."))
       (when (typep part 'text-part)
         (write-string (part-text part) out)))))
 
+(defun response-reasoning (response)
+  "The reasoning_content of RESPONSE's raw payload, or NIL when absent."
+  (let ((reasoning (json:jget (response-raw response)
+                              "choices" 0 "message" "reasoning_content")))
+    (when (and (stringp reasoning) (string/= reasoning ""))
+      reasoning)))
+
 (defun response-tool-calls (response)
   "The TOOL-USE-PARTs of RESPONSE, in order."
   (remove-if-not (lambda (part) (typep part 'tool-use-part))

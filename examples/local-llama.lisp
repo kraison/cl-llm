@@ -66,4 +66,16 @@ the server's alias; KEY-FILE, when given, holds its API key."
       (llm:do-deltas (d r)
         (write-string d)
         (force-output)))
+    (terpri)
+
+    ;; 5. A structured reply, with reasoning off.  The reply is JSON
+    ;;    matching the schema.
+    (format t "~&--- structured ---~%~a~%"
+            (llm:ask "Is 17 prime? Answer as JSON."
+                     :response-format
+                     (llm:json-schema-format
+                      (cl-llm.json:parse
+                       "{\"type\":\"object\",\"required\":[\"prime\"],
+                         \"properties\":{\"prime\":{\"type\":\"boolean\"}}}"))
+                     :chat-template-kwargs '(:enable-thinking :false)))
     (terpri)))

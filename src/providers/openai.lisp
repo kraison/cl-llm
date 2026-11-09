@@ -59,6 +59,18 @@ results, same as before this fix."
                                                              (json:jobject))))))
                                tool-uses))))))))
 
+(defun json-schema-format (schema &key (name "reply"))
+  "The response_format object asking for a reply that matches SCHEMA, a
+hash table of JSON Schema. NAME labels the schema for the server."
+  (json:jobject :type "json_schema"
+                :json_schema (json:jobject :name name :schema schema)))
+
+(defun openai-chat-template-kwargs (kwargs)
+  "KWARGS as a JSON object: a plist through JSON:JOBJECT, a hash table as is."
+  (cond ((null kwargs) nil)
+        ((hash-table-p kwargs) kwargs)
+        (t (apply #'json:jobject kwargs))))
+
 (defmethod encode-request ((provider openai-compatible-provider) conversation
                            &key stream tools)
   (let* ((parameters (conversation-parameters conversation))
@@ -83,6 +95,10 @@ results, same as before this fix."
       :top_p (getf parameters :top-p)
       :stop (when (getf parameters :stop)
               (coerce (getf parameters :stop) 'vector))
+      :response_format (getf parameters :response-format)
+      :grammar (getf parameters :grammar)
+      :chat_template_kwargs
+      (openai-chat-template-kwargs (getf parameters :chat-template-kwargs))
       :tools (when tools
                (map 'vector (lambda (tool) (encode-tool provider tool)) tools))
       :stream (when stream :true)))))

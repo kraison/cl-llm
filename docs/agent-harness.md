@@ -61,6 +61,45 @@ typo such as `:sytem`) is a `persona-error` naming it. `:budgets` takes
 `:max-seconds`, `:max-concurrent`, `:max-queued`,
 `:daily-token-budget` and `:daily-run-budget`.
 
+### Reply shape and reasoning
+
+Three more `:parameters` keys constrain an `:openai-compatible`
+provider's reply. Each is sent only when set:
+
+- `:response-format` is a JSON object, sent as `response_format`.
+  `llm:json-schema-format` builds the `json_schema` form from a hash
+  table of JSON Schema: `(llm:json-schema-format schema :name "reply")`.
+- `:grammar` is a GBNF grammar string, sent as `grammar`.
+- `:chat-template-kwargs` is a plist, converted with `json:jobject`, or a
+  hash table, sent as `chat_template_kwargs`. `(:enable-thinking :false)`
+  turns a reasoning model's thinking off; `(:reasoning-effort "low")`
+  sets its effort. `(llm:response-reasoning response)` returns the
+  reasoning text the server sent back, or NIL.
+
+The Anthropic provider ignores all three, as it ignores any parameter
+it has no field for. A persona whose reply must be a JSON object with a
+`verdict` string:
+
+```lisp
+(harness:make-persona
+ :name "classifier"
+ :system "Classify the input as a verdict."
+ :provider '(:kind :openai-compatible
+             :base-url "http://127.0.0.1:8080/v1"
+             :model "local")
+ :parameters
+ (list :response-format
+       (llm:json-schema-format
+        (cl-llm.json:parse
+         "{\"type\":\"object\",\"required\":[\"verdict\"],
+           \"properties\":{\"verdict\":{\"type\":\"string\"}}}"))
+       :chat-template-kwargs '(:enable-thinking :false)))
+```
+
+A hash table has no literal syntax, so a persona file can carry
+`:grammar` and `:chat-template-kwargs` but not `:response-format`; set
+that one in Lisp.
+
 ### Finding a persona by name
 
 `find-persona` is a protocol: `(find-persona source name)` returns the
