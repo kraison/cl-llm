@@ -69,6 +69,8 @@ provider's reply. Each is sent only when set:
 - `:response-format` is a JSON object, sent as `response_format`.
   `llm:json-schema-format` builds the `json_schema` form from a hash
   table of JSON Schema: `(llm:json-schema-format schema :name "reply")`.
+  In a schema built by hand, a false is `:false` through `json:jobject`,
+  or NIL in a bare hash table.
 - `:grammar` is a GBNF grammar string, sent as `grammar`.
 - `:chat-template-kwargs` is a plist, converted with `json:jobject`, or a
   hash table, sent as `chat_template_kwargs`. `(:enable-thinking :false)`

@@ -66,9 +66,15 @@ hash table of JSON Schema. NAME labels the schema for the server."
                 :json_schema (json:jobject :name name :schema schema)))
 
 (defun openai-chat-template-kwargs (kwargs)
-  "KWARGS as a JSON object: a plist through JSON:JOBJECT, a hash table as is."
+  "KWARGS as a JSON object: a plist through JSON:JOBJECT, a hash table's values
+through JSON:JVALUE, so :TRUE and :FALSE mean the same in both."
   (cond ((null kwargs) nil)
-        ((hash-table-p kwargs) kwargs)
+        ((hash-table-p kwargs)
+         (let ((object (make-hash-table :test 'equal)))
+           (maphash (lambda (key value)
+                      (setf (gethash key object) (json:jvalue value)))
+                    kwargs)
+           object))
         (t (apply #'json:jobject kwargs))))
 
 (defmethod encode-request ((provider openai-compatible-provider) conversation

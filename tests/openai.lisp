@@ -93,7 +93,7 @@ unless the caller names it."
 (test openai-encode-sends-chat-template-kwargs
   "A plist goes through json:jobject, so :false is a present key whose value
 is false -- gethash's second value tells it apart from absence. A hash table
-passes through unchanged."
+keeps its keys and values."
   (let ((thinking (json:jget
                    (openai-body-with '(:chat-template-kwargs
                                        (:enable-thinking :false)))
@@ -110,6 +110,20 @@ passes through unchanged."
                  (json:jget (openai-body-with
                              (list :chat-template-kwargs table))
                             "chat_template_kwargs" "reasoning_effort")))))
+
+(test openai-encode-puts-false-on-the-wire
+  "Parsed JSON reads false and null alike, so this reads the raw body: a
+plist's :false and a hash table's are both a JSON false."
+  (flet ((raw (kwargs)
+           (llm:encode-request
+            (test-openai-provider)
+            (llm:make-conversation
+             :messages (list (llm:make-message :user "hi"))
+             :parameters (list :chat-template-kwargs kwargs)))))
+    (is (search "\"enable_thinking\":false" (raw '(:enable-thinking :false))))
+    (let ((table (make-hash-table :test 'equal)))
+      (setf (gethash "enable_thinking" table) :false)
+      (is (search "\"enable_thinking\":false" (raw table))))))
 
 (test ask-openai-sends-response-format-and-grammar
   (with-fake-driver (d (:status 200 :body (openai-response-fixture)))

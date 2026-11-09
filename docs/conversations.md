@@ -59,7 +59,9 @@ convert to and from one JSON object:
   conversation.
 - **Reading interns nothing** but the four parameter keys
   (`:temperature`, `:max-tokens`, `:top-p`, `:stop`). Annotations stay
-  string-keyed hash-tables.
+  string-keyed hash-tables. Those four are all that's stored:
+  `:response-format`, `:grammar` and `:chat-template-kwargs` belong to a
+  request, and a caller sets them again after loading.
 - **Unknown keys are ignored** and missing optional ones default, so an
   older reader takes a newer record.
 - **An id that is not `[a-z0-9-]+` is refused** with `llm-parse-error`:
