@@ -55,9 +55,16 @@ expect."
     ((listp headers) headers)
     (t nil)))
 
+(defvar *connect-timeout* nil
+  "Seconds to wait for a connection, when that's shorter than the request's
+timeout; NIL means the request's timeout. With a timeout, usocket on SBCL
+reports a refused connection only when that timeout has passed, so a caller
+allowing a slow reply sets this to learn quickly that a server is down (#95).")
+
 (defun timeout-request-args (timeout)
   "Build the :READ-TIMEOUT/:CONNECT-TIMEOUT keyword arguments to splice
 into a DEX:REQUEST call, omitting both entirely when TIMEOUT is NIL.
+*CONNECT-TIMEOUT*, when set and shorter, is the connect timeout.
 
 This is not a no-op simplification: DEX:REQUEST only applies its own
 defaults (*DEFAULT-READ-TIMEOUT*/*DEFAULT-CONNECT-TIMEOUT*, both 10
@@ -67,7 +74,10 @@ mechanism outright, and with this project's hard no-threads constraint an
 unbounded blocking read would hang the whole process. Do not simplify
 this back to always passing the keywords."
   (when timeout
-    (list :read-timeout timeout :connect-timeout timeout)))
+    (list :read-timeout timeout
+          :connect-timeout (if *connect-timeout*
+                               (min timeout *connect-timeout*)
+                               timeout))))
 
 (defmacro with-translated-errors ((url) &body body)
   "Translate dexador's non-2xx conditions into return values, both

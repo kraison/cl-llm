@@ -199,6 +199,11 @@ and the call is recorded.
   NIL, and give up early.
 - **One request can outlast the deadline.** Its timeout is capped at
   the time left, but `llm:*retries*` can retry it within that cap.
+- **A server that's down takes the whole timeout to say so.** On SBCL,
+  usocket reports a refused connection only when the connect timeout has
+  passed, and that is `llm:*timeout*` unless `llm:*connect-timeout*` is
+  shorter. A persona allowing minutes for a slow reply wants it bound to
+  a few seconds (#95).
 - **The token budget is checked before a request,** so the request
   that crosses it completes and is counted.
 

@@ -153,6 +153,17 @@ shadow the existing, more specific TIMEOUT-ERROR clause."
   (is (equal '(:read-timeout 5 :connect-timeout 5)
              (http::timeout-request-args 5))))
 
+(test timeout-request-args-takes-a-shorter-connect-timeout
+  "On SBCL a refused connection waits out the connect timeout, so a caller
+allowing a slow reply bounds it apart (#95)."
+  (let ((llm:*connect-timeout* 10))
+    (is (equal '(:read-timeout 480 :connect-timeout 10)
+               (http::timeout-request-args 480)))
+    (is (equal '(:read-timeout 5 :connect-timeout 5)
+               (http::timeout-request-args 5))
+        "never longer than the request's own")
+    (is (null (http::timeout-request-args nil)))))
+
 ;;; -- Finding 4: forgotten WITH-FAKE-DRIVER must fail loudly ------------
 
 (test suite-default-driver-is-the-guard

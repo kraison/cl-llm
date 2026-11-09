@@ -46,6 +46,7 @@
   (:export #:driver
            #:dexador-driver
            #:*driver*
+           #:*connect-timeout*
            #:perform-request
            #:perform-stream-request))
 
@@ -55,6 +56,7 @@
                     (#:http #:cl-llm.http)
                     (#:sse #:cl-llm.sse)
                     (#:c #:cl-llm.conditions))
+  (:import-from #:cl-llm.http #:*connect-timeout*)
   (:import-from #:cl-llm.conditions
                 #:llm-error #:llm-http-error #:llm-api-error #:llm-rate-limit-error
                 #:llm-auth-error #:llm-timeout-error #:llm-parse-error #:llm-tool-error
@@ -71,6 +73,7 @@
    #:llm-error-payload #:llm-error-tool-name #:llm-error-underlying
    #:*retries*
    #:*timeout*
+   #:*connect-timeout*
    #:*max-tokens*
    ;; content parts
    #:content-part #:text-part #:tool-use-part #:tool-result-part
