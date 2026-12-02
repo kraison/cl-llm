@@ -312,3 +312,44 @@ leaves the other store closed and the clock free."
         (mcp:close-scope stores clock))
       (is (notany (lambda (e) (%dirty-p (cdr e))) spec)
           "a clean close after the recovering open"))))
+
+(defun %open-graph-keywords (thunk)
+  "Call THUNK with GDB:OPEN-GRAPH wrapped; the keyword arguments of
+its calls, oldest first."
+  (let ((original (fdefinition 'gdb:open-graph))
+        (calls '()))
+    (unwind-protect
+         (progn
+           (setf (fdefinition 'gdb:open-graph)
+                 (lambda (name location &rest keys)
+                   (push keys calls)
+                   (apply original name location keys)))
+           (funcall thunk))
+      (setf (fdefinition 'gdb:open-graph) original))
+    (reverse calls)))
+
+(test open-scope-says-when-the-heap-is-collected
+  "OPEN-SCOPE passes :GC-HEAP-P to the engine's open: its default is
+the engine's, :RECOVERY, and a caller may turn the collection off (a
+recovery then costs an open; vivace-graph#510, #511) or on."
+  (with-scratch-root (root)
+    (let ((spec (list (cons :cl-llm-memory (%sub root "b/")))))
+      ;; Make the store, so the next opens are opens.
+      (multiple-value-bind (stores write clock) (%open root spec)
+        (declare (ignore write))
+        (mcp:close-scope stores clock))
+      (flet ((opened-with (&rest keys)
+               (first
+                (%open-graph-keywords
+                 (lambda ()
+                   (multiple-value-bind (stores write clock)
+                       (apply #'mcp:open-scope
+                              :spec spec
+                              :clock-dir (%sub root "clock/")
+                              :system-dir (%sub root "sys/")
+                              :buffer-pool 1000 keys)
+                     (declare (ignore write))
+                     (mcp:close-scope stores clock)))))))
+        (is (eq :recovery (getf (opened-with) :gc-heap-p)))
+        (is (eq nil (getf (opened-with :gc-heap-p nil) :gc-heap-p :unset)))
+        (is (eq t (getf (opened-with :gc-heap-p t) :gc-heap-p)))))))

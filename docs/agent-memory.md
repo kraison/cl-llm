@@ -494,7 +494,10 @@ the engine's `store-not-closed-cleanly-error` unless the call passes
 `:if-not-closed :recover`, which opens and recovers it. That is sound
 only when every process that opens these stores takes this clock
 first: the clock's lock is then the proof that no live process holds
-them (vivace-graph#518).
+them (vivace-graph#518). `:gc-heap-p` is passed to the engine's
+open as well: `nil` keeps a recovering open from collecting the
+on-disk heap, which walks every node, and leaves the space a crash
+leaked for an open that asks with `t`.
 
 **One memory, trust-ordered supersession.** `recall` builds one series
 over the scope. A belief supersedes an older one across stores only

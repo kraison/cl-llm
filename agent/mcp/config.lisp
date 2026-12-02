@@ -33,16 +33,18 @@ name is the engine's idempotent case (vivace-graph#196; recon C11)."
   (dolist (name names names)
     (eval `(mem:define-memory-store ,name))))
 
-(defun %open-store (name dir clock pool if-not-closed)
+(defun %open-store (name dir clock pool if-not-closed gc-heap-p)
   ;; The memory image's own rule: open when the schema file exists.
-  ;; IF-NOT-CLOSED goes to the open alone (vivace-graph#518).
+  ;; IF-NOT-CLOSED and GC-HEAP-P go to the open alone
+  ;; (vivace-graph#518, #510).
   (if (probe-file (concatenate 'string dir "schema.dat"))
       (gdb:open-graph name dir :buffer-pool-size pool :system-clock clock
-                               :if-not-closed if-not-closed)
+                               :if-not-closed if-not-closed
+                               :gc-heap-p gc-heap-p)
       (gdb:make-graph name dir :buffer-pool-size pool :system-clock clock)))
 
 (defun open-scope (&key spec write clock-dir system-dir (buffer-pool 2000)
-                        (if-not-closed :error))
+                        (if-not-closed :error) (gc-heap-p :recovery))
   "Open the clock at CLOCK-DIR, then every store of SPEC (PARSE-SCOPE's
 list) attached to it, under SYSTEM-DIR.  => (values STORES WRITE-STORE
 CLOCK).  WRITE names the write store (a string, case-insensitive),
@@ -53,7 +55,10 @@ IF-NOT-CLOSED :RECOVER a store left with its marker is opened and
 recovered instead (vivace-graph#518).  That is sound only when every
 store of the scope is opened by no process that has not taken this
 clock first: the clock's lock is then the proof that no live process
-holds them.  Any failure
+holds them.  GC-HEAP-P is the engine's: :RECOVERY, its default,
+collects a store's on-disk heap on an open that replays transactions,
+which walks every node; NIL never does, so a recovery costs an open
+and the space a crash leaked waits for an open with T.  Any failure
 here -- including an unmatched WRITE, discovered only after every
 store is already open -- closes whatever opened via CLOSE-SCOPE before
 re-signalling, so a partial open never leaks a store into the image's
@@ -68,7 +73,7 @@ global id registry (GDB:STORE-ID-COLLISION-ERROR)."
            (setf clock (gdb:open-system-clock (%dir clock-dir)))
            (dolist (e spec)
              (push (%open-store (car e) (cdr e) clock buffer-pool
-                                if-not-closed)
+                                if-not-closed gc-heap-p)
                    stores))
            (setf stores (nreverse stores))
            (let ((write-store
