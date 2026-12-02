@@ -488,6 +488,14 @@ across stores, and are refused inside an open write transaction: the
 engine refuses only the foreign half, and the own-store half would show
 uncommitted state.
 
+`mcp:open-scope` opens the clock and then the scope's stores. A store
+whose last close did not complete (a killed process) is refused with
+the engine's `store-not-closed-cleanly-error` unless the call passes
+`:if-not-closed :recover`, which opens and recovers it. That is sound
+only when every process that opens these stores takes this clock
+first: the clock's lock is then the proof that no live process holds
+them (vivace-graph#518).
+
 **One memory, trust-ordered supersession.** `recall` builds one series
 over the scope. A belief supersedes an older one across stores only
 from a store of equal or higher trust; a lower-trust belief is listed
