@@ -280,3 +280,76 @@ banner and the solo server's start line must say which one goes out."
                         (mcp:embed-key-source))
                "the explicit key wins"))
       (dolist (p saved) (setf (uiop:getenv (car p)) (or (cdr p) ""))))))
+
+(defun %leave-marker (dir)
+  "Write the .dirty marker a killed process leaves in DIR."
+  (with-open-file (out (concatenate 'string dir ".dirty")
+                       :direction :output :if-exists :supersede)
+    (format out "~S" (get-universal-time))))
+
+(test open-scope-recovers-an-unclean-store-when-told
+  "vivace-graph#518: a store left with its marker opens with
+:IF-NOT-CLOSED :RECOVER.  The default still signals, and its refusal
+leaves the other store closed and the clock free."
+  (with-scratch-root (root)
+    (let ((spec (list (cons :memory-third (%sub root "a/"))
+                      (cons :cl-llm-memory (%sub root "b/")))))
+      (multiple-value-bind (stores write clock) (%open root spec)
+        (declare (ignore write))
+        (mcp:close-scope stores clock))
+      (%leave-marker (%sub root "b/"))
+      (signals gdb:store-not-closed-cleanly-error (%open root spec))
+      (is-false (%dirty-p (%sub root "a/"))
+                "the refused open closed the store it had opened")
+      (multiple-value-bind (stores write clock)
+          (mcp:open-scope :spec spec
+                          :clock-dir (%sub root "clock/")
+                          :system-dir (%sub root "sys/")
+                          :buffer-pool 1000
+                          :if-not-closed :recover)
+        (declare (ignore write))
+        (is (= 2 (length stores)) "both stores opened")
+        (mcp:close-scope stores clock))
+      (is (notany (lambda (e) (%dirty-p (cdr e))) spec)
+          "a clean close after the recovering open"))))
+
+(defun %open-graph-keywords (thunk)
+  "Call THUNK with GDB:OPEN-GRAPH wrapped; the keyword arguments of
+its calls, oldest first."
+  (let ((original (fdefinition 'gdb:open-graph))
+        (calls '()))
+    (unwind-protect
+         (progn
+           (setf (fdefinition 'gdb:open-graph)
+                 (lambda (name location &rest keys)
+                   (push keys calls)
+                   (apply original name location keys)))
+           (funcall thunk))
+      (setf (fdefinition 'gdb:open-graph) original))
+    (reverse calls)))
+
+(test open-scope-says-when-the-heap-is-collected
+  "OPEN-SCOPE passes :GC-HEAP-P to the engine's open: its default is
+the engine's, :RECOVERY, and a caller may turn the collection off (a
+recovery then costs an open; vivace-graph#510, #511) or on."
+  (with-scratch-root (root)
+    (let ((spec (list (cons :cl-llm-memory (%sub root "b/")))))
+      ;; Make the store, so the next opens are opens.
+      (multiple-value-bind (stores write clock) (%open root spec)
+        (declare (ignore write))
+        (mcp:close-scope stores clock))
+      (flet ((opened-with (&rest keys)
+               (first
+                (%open-graph-keywords
+                 (lambda ()
+                   (multiple-value-bind (stores write clock)
+                       (apply #'mcp:open-scope
+                              :spec spec
+                              :clock-dir (%sub root "clock/")
+                              :system-dir (%sub root "sys/")
+                              :buffer-pool 1000 keys)
+                     (declare (ignore write))
+                     (mcp:close-scope stores clock)))))))
+        (is (eq :recovery (getf (opened-with) :gc-heap-p)))
+        (is (eq nil (getf (opened-with :gc-heap-p nil) :gc-heap-p :unset)))
+        (is (eq t (getf (opened-with :gc-heap-p t) :gc-heap-p)))))))
