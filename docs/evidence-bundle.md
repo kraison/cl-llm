@@ -637,6 +637,6 @@ hand, so filling `k` from in-bounds claims costs nothing. Tests run
 against
 a real on-disk claim store (`cl-llm/rag/claims/tests`).
 
-The first consumer is the sitrep tenant (kraison/sitrep#31), whose
+The first consumer is a downstream application's claim family, whose
 extractor recognises issue and doc keys; the source itself would serve
 any claim family unchanged.
