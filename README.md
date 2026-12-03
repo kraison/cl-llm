@@ -8,9 +8,24 @@ supported by construction — the library uses no threads.
 
 ## Install
 
+cl-llm is not in the Quicklisp dist, and neither are the libraries its
+larger systems build on. Clone what you need into Quicklisp's
+`local-projects`; every other dependency comes from the dist.
+
+```sh
+cd ~/quicklisp/local-projects
+git clone https://github.com/kraison/cl-llm.git
+```
+
 ```lisp
 (ql:quickload :cl-llm)
 ```
+
+| To load | Also clone |
+|---|---|
+| `cl-llm/rag` | [cl-temporal-extent](https://github.com/kraison/cl-temporal-extent) |
+| `cl-llm/rag/vivace`, `cl-llm/rag/claims`, `cl-llm/memory`, `cl-llm/conversation/vivace`, `cl-llm/agent`, `cl-llm/agent/prolog` | cl-temporal-extent, and [vivace-graph](https://github.com/kraison/vivace-graph) on its `experiment` branch (`git clone -b experiment`): its default branch trails `experiment` until the next release |
+| `cl-llm/agent/mcp`, the memory as an MCP server | all of the above, plus [cl-mcp](https://github.com/kraison/cl-mcp) and [opsis](https://github.com/kraison/opsis) |
 
 Set `ANTHROPIC_API_KEY` in your environment for the default provider.
 
