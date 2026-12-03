@@ -41,9 +41,9 @@ belief instead if it was wrong.
 (gdb:with-transaction (:graph g)
   (mem:record-belief g '(:repo . "cl-llm") "ci-status"
                      '(:verdict . "green")
-                     :producer "claude-code/odm" :standing :observed)
+                     :producer "claude-code/linux-xen-1" :standing :observed)
   (mem:record-absence g '(:repo . "cl-llm") "release-date"
-                      :producer "claude-code/odm"
+                      :producer "claude-code/linux-xen-1"
                       :standing :searched-empty))
 ```
 
@@ -65,7 +65,7 @@ time from the series, never stored, so it cannot go stale.
 (gdb:with-transaction (:graph g)
   (mem:record-belief g '(:repo . "cl-llm") "ci-status"
                      '(:verdict . "red")
-                     :producer "claude-code/odm" :standing :observed))
+                     :producer "claude-code/linux-xen-1" :standing :observed))
 ;; green's validity now ends 1 ns before red's start
 ```
 
@@ -379,7 +379,7 @@ text-indexed) and one belief — subject `(:memory-note . name)`, relation
 
 ```lisp
 (mem:capture-memory-dir g #p"~/.claude/projects/-home-me-proj/memory/"
-                        :producer "claude-code/odm")
+                        :producer "claude-code/linux-xen-1")
 ```
 
 Capture again after editing a note in place and the old content claim
@@ -410,7 +410,7 @@ do not `:use` the package.
 ```lisp
 (mem:conclude g (list :belief '(:repo . "cl-llm") "releasable"
                       '(:verdict . "yes") :standing :inferred)
-              :producer "claude-code/odm"
+              :producer "claude-code/linux-xen-1"
               :evidence (list ci-belief push-belief)   ; claims or cites
               :rule "green-and-pushed" :rule-version "1")
 ;; => #S(decision :outcome :concluded :claim <the belief> ...)

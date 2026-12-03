@@ -45,7 +45,7 @@ lives in the store being read, so the next claim by validity start —
 and therefore whether a belief is still held — can be decided from
 that store alone.
 
-**Two-store scenario.** Producer `claude-code/odm`, subject
+**Two-store scenario.** Producer `claude-code/linux-xen-1`, subject
 `(:repo . "cl-llm")`, relation `"ci-status"`. Store A (working) holds
 object `(:verdict . "green")` over `[2026-09-01T08:00Z, unknown)`;
 store B (private) holds `(:verdict . "red")` over

@@ -1341,7 +1341,7 @@ and stays readable as "believed from t1 to t2".
 ;; mem = cl-llm.memory
 (gdb:with-transaction (:graph g)
   (mem:record-belief g '(:repo . "cl-llm") "ci-status" '(:verdict . "green")
-                     :producer "claude-code/odm" :standing :observed))
+                     :producer "claude-code/linux-xen-1" :standing :observed))
 (mem:recall g '(:repo . "cl-llm") :relation "ci-status")
 ;; => (#S(belief-record :current-p t :superseded-by nil ...))
 ```

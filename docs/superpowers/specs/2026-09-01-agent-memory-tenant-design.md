@@ -59,7 +59,7 @@ A **belief** is a `belief-binary`:
 | subject | `(namespace . key)`, caller-supplied — the thing the belief is about |
 | relation | canonical string, the predicate (`"suite-result"`, `"production-host"`) |
 | object | `(namespace . key)` — the value; namespaces are the caller's vocabulary |
-| producer | canonical string naming the agent, `"<agent>/<host>"` (`"claude-code/odm"`); required, never defaulted |
+| producer | canonical string naming the agent, `"<agent>/<host>"` (`"claude-code/linux-xen-1"`); required, never defaulted |
 | standing | `:observed` `:inferred` `:asserted` — how the agent came to hold it |
 | confidence, method, rule-version | as the substrate defines them; optional |
 | extent | validity: when the belief holds. Start known; end `unknown-bound` while current |

@@ -3,8 +3,9 @@
 `.github/workflows/test.yml` runs the offline suites (core, rag,
 claims, memory, agent, agent/prolog, agent/mcp, harness,
 conversation/vivace, rag/chat) once per push to
-`main` and once per pull request, on the ma-dev self-hosted runner
-(per-repo runner, `gh-runner-cl-llm.service` under the sitrep user).
+`main` and once per pull request, on a self-hosted runner on
+`linux-xen-1` (per-repo runner, `gh-runner-cl-llm.service` under the
+sitrep user).
 The claims suite needs graph-db/spacetime, refreshed each run to
 vivace-graph EXPERIMENT head (plus cl-temporal-extent master, cl-mcp
 main and opsis main) in `~/ci-deps-cl-llm` -- its own dir, because the

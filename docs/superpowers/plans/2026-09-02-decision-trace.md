@@ -1363,7 +1363,7 @@ which decisions rest on this belief — is an index lookup.
 ```lisp
 (mem:conclude g (list :belief '(:repo . "cl-llm") "releasable"
                       '(:verdict . "yes") :standing :inferred)
-              :producer "claude-code/odm"
+              :producer "claude-code/linux-xen-1"
               :evidence (list ci-belief push-belief)   ; claims or cites
               :rule "green-and-pushed" :rule-version "1")
 ;; => #S(decision :outcome :concluded :claim <the belief> ...)

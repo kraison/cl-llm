@@ -29,8 +29,8 @@ and safe under concurrent writes (a per-segment rw-lock, proven at every entry p
 
 **Known scaling shape** (engine spec §13/§13.1): cost is linear while the block
 (`live × dim × 4` bytes) fits available page cache and falls off a cliff past it. The
-deployment host `odm` has 192 GB, putting that cliff near ~48M vectors — irrelevant here.
-The binding constraint on odm is CPU: ~1.9 s per query at 1M vectors even fully resident.
+deployment host `linux-xen-1` has 192 GB, putting that cliff near ~48M vectors — irrelevant here.
+The binding constraint on `linux-xen-1` is CPU: ~1.9 s per query at 1M vectors even fully resident.
 **That is the number this step should surface, and it is why ANN is the eventual answer at
 1M+, not a bigger machine.**
 
@@ -183,6 +183,6 @@ function it is testing.
 - **Default change.** `:segment` becoming the default alters behaviour for callers who never
   passed `:strategy`. It is the right default, but it should be called out in the changelog
   rather than discovered.
-- **The 1M latency reality.** At odm's scale `:segment` is ~1.9 s/query at 1M vectors,
+- **The 1M latency reality.** At `linux-xen-1`'s scale `:segment` is ~1.9 s/query at 1M vectors,
   CPU-bound. That is a correct implementation meeting an algorithmic limit, not a defect, and
   the step should report it rather than let it surprise someone later.

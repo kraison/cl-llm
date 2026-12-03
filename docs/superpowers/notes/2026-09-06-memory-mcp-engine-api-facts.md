@@ -789,8 +789,9 @@ Two consequences, both load-bearing for §6:
    which is why the docstring demands the binding. The cost is
    **unmeasured here** (run 2 aborted before it) — **inference**, but
    the mechanism is source-verified, and the memory note
-   "Live graph copies are torn" records the ma-dev server taking ~10
-   minutes to stop for exactly this reason on a large store.
+   "Live graph copies are torn" records a downstream application's
+   dev instance taking ~10 minutes to stop for exactly this reason on
+   a large store.
 2. `close-graph` on a store that is not `gdb:*graph*` violates a
    documented precondition. The memory image gets away with it today
    because it holds exactly one store. A multi-store `stop` closing

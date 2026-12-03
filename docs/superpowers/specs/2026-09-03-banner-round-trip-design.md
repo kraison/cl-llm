@@ -45,7 +45,7 @@ That distinction is the design.
 | `superseded` | 4 | `> ⚠ **SUPERSEDED 2026-07-22 — premise no longer true.** … See [[android-sqlite-peer]].` |
 | `update` | 3 | `**UPDATE 2026-07-09 (branch …):**` / `> **UPDATE 2026-07-16b — … DIAGNOSED …**` |
 | `correction` | 3 | `**CORRECTION — measured on-device 2026-07-01 (…).**` / `**CORRECTION to [[test-suite-roadmap]]: …**` |
-| `stale` | 1 | `⚠ **STALE ON HOSTS — written 2026-07-05, when odm WAS production …**` |
+| `stale` | 1 | `⚠ **STALE ON HOSTS — written 2026-07-05, when linux-xen-1 WAS production …**` |
 | prose only | 9 | "is no longer true", "out of date" with no banner |
 
 Every `superseded` banner is a blockquote at the top of the body, dated,

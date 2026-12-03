@@ -167,11 +167,11 @@ Measured on a 1024-dimension corpus (SBCL, Apple M3):
 | 500k | 940 ms | CPU-bound |
 | 1M | 11.3 s | **on an 18 GB laptop — I/O-bound, see below** |
 
-The jump at 1M is not a scaling curve, it is a cliff: the vector block is `chunks × 4 KB`, so 1M chunks is 4 GB, and once that exceeds available page cache every query re-reads it from disk. **On odm (192 GB) that cliff sits around 48M chunks and is irrelevant to you.**
+The jump at 1M is not a scaling curve, it is a cliff: the vector block is `chunks × 4 KB`, so 1M chunks is 4 GB, and once that exceeds available page cache every query re-reads it from disk. **On `linux-xen-1` (192 GB) that cliff sits around 48M chunks and is irrelevant to you.**
 
-What *does* bind on odm is CPU: roughly **1.9 s per query at 1M chunks** even fully resident, because a brute-force scan is a brute-force scan. If your corpus heads toward that scale and you need interactive latency, the answer is an approximate index (ANN/HNSW), not more RAM. The engine already has the extension seam for it (`segment-score-subset` scores a candidate set exactly), so adding one later does not disturb any of this. That work has not been done.
+What *does* bind on `linux-xen-1` is CPU: roughly **1.9 s per query at 1M chunks** even fully resident, because a brute-force scan is a brute-force scan. If your corpus heads toward that scale and you need interactive latency, the answer is an approximate index (ANN/HNSW), not more RAM. The engine already has the extension seam for it (`segment-score-subset` scores a candidate set exactly), so adding one later does not disturb any of this. That work has not been done.
 
-Caveat worth stating: the 1.9 s figure is derived from the CPU-bound regime measured on a laptop, **not measured on odm**. Treat it as an estimate until someone runs it there.
+Caveat worth stating: the 1.9 s figure is derived from the CPU-bound regime measured on a laptop, **not measured on `linux-xen-1`**. Treat it as an estimate until someone runs it there.
 
 ---
 

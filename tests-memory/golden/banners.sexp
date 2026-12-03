@@ -2,7 +2,7 @@
 (("correction" 1 "correction" "2026-07-01T00:00:00Z" NIL
   "8e5e2afb60c7c76211519ea2c7b955ce2f354b8dc4296de94c020e8dbd23950a" T)
  ("stale" 1 "stale" "2026-07-05T00:00:00Z" "hosts-now"
-  "7d8f913fc33a90ed9db7159b2a1f0039be6c19f7b511b4ea93423ec57be7b2f1" T)
+  "cdf795f6a6ca3ff1c14a80542867335bd08972ee8a4e4e354dcd74a6dc8e5cb0" T)
  ("superseded" 1 "superseded" "2026-07-22T00:00:00Z" "android-sqlite-peer"
   "8a4f925ab186d0ddae515c097a71ddb8cf3eccc0a75d365304b0f4eabada6540" T)
  ("two" 1 "update" "2026-07-12T00:00:00Z" NIL
