@@ -969,9 +969,18 @@ that one attempt, having embedded nothing."
 (test a-quiet-drain-lets-a-later-outage-report-itself
   (with-memory-graph (g)
     (let ((b (%pbelief g '(:repo . "cl-llm") "ci-status"
-                       '(:verdict . "green"))))
+                       '(:verdict . "green")))
+          (gate (list nil)))
+      ;; The first failure waits on GATE, opened once the retract has
+      ;; committed: a backoff that starts with the belief still there
+      ;; retries it and calls the embedder again (#99).
       (multiple-value-bind (embed counter)
-          (%counting-embed 4 :fail-times 1000)
+          (%counting-embed 4 :fail-times 1000
+                             :fail-with (lambda ()
+                                          (loop repeat 1000
+                                                until (car gate)
+                                                do (sleep 0.01))
+                                          (%embedder-down)))
         (let* ((log (make-string-output-stream))
                (*error-output* log)
                (w (mem:start-endpoint-indexer (list g) :embed embed
@@ -980,13 +989,15 @@ that one attempt, having embedded nothing."
                (progn
                  (loop repeat 300 until (plusp (car counter))
                        do (sleep 0.01))
-                 (is (= 1 (car counter)) "control: the sweep failed once")
+                 (is (= 1 (car counter))
+                     "control: the sweep is inside the embedder")
                  ;; Retracting the only belief leaves both endpoints
                  ;; with nothing current, so the drain at the end of
                  ;; the backoff finds nothing and calls no embedder.
                  (gdb:with-transaction (:graph g) (mem:retract-belief b))
                  (is (null (mem:dirty-endpoints g "m"))
                      "control: nothing is dirty any more")
+                 (setf (car gate) t)
                  (is (mem:wait-endpoint-indexer w :timeout 10)
                      "the empty drain finished and went idle")
                  (is (= 1 (car counter)) "and called nothing")
@@ -1006,6 +1017,7 @@ that one attempt, having embedded nothing."
                    (is (= 0 (%count-substring "embedder back" text))
                        "and no empty drain claimed the embedder back: ~s"
                        text)))
+            (setf (car gate) t)
             (mem:stop-endpoint-indexer w)))))))
 
 (defun %blocking-embed (dimension &key (limit 10.0))
