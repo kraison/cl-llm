@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="1140" height="650" viewBox="0 0 1140 650" role="img" aria-label="the language-model side: rag, its graph store, the chat turn, the harness and eval all reach a model through the core, the only system that makes an HTTP call" xmlns="http://www.w3.org/2000/svg"><style>
+:root { --paper:#e9ecee; --surface:#f7f9fa; --sunk:#dfe4e7; --ink:#131b21; --muted:#56666f; --line:#79868e; --live:#0f6d63; --open:#8a5a00; --halt:#a02c26; --virt:#56399c;
+  --face-text: Charter, "Iowan Old Style", "Charis SIL", Cambria, Georgia,
+    "Times New Roman", serif;
+  --face-data: ui-monospace, "DejaVu Sans Mono", "Liberation Mono", Menlo,
+    Consolas, monospace; }
+@media (prefers-color-scheme: dark) {
+  :root { --paper:#0f1518; --surface:#172025; --sunk:#0a0f11; --ink:#e4eaed; --muted:#93a4ad; --line:#5d6a72; --live:#52c2b1; --open:#dda63f; --halt:#f2756c; --virt:#b49ae9; } }
+.bg { fill: var(--surface); }
+text { font-family: var(--face-text); }
+.nd { fill: var(--surface); stroke: var(--line); stroke-width: 1.2; }
+.nd.live { stroke: var(--live); stroke-width: 1.8; }
+.nd.virt { stroke: var(--virt); stroke-width: 1.8; }
+.nd.halt { stroke: var(--halt); stroke-width: 1.8; }
+.nd.open { stroke: var(--open); stroke-width: 1.8; }
+.nd.store { stroke: var(--ink); stroke-width: 2.6; }
+.nd.sub { stroke-dasharray: 5 3; }
+.nd.note { fill: none; stroke-dasharray: 2 3; }
+.rg { fill: none; stroke: var(--line); stroke-width: 1.2;
+  stroke-dasharray: 8 6; }
+.hostbox { fill: none; stroke: var(--ink); stroke-width: 1.4; }
+.rt, .t1, .tm, .tms, .tk, .tag, .grp, .rn, .bt {
+  font-family: var(--face-data); }
+.rt { font-size: 11px; letter-spacing: 0.08em; fill: var(--muted); }
+.t1 { font-size: 13px; font-weight: 700; fill: var(--ink); }
+.t2 { font-size: 12px; fill: var(--muted); }
+.t3 { font-size: 11px; fill: var(--muted); }
+.tm { font-size: 11.5px; fill: var(--ink); }
+.tms { font-size: 11.5px; font-weight: 700; fill: var(--ink); }
+.tk { font-size: 11px; fill: var(--muted); }
+.tby { font-size: 11px; font-style: italic; fill: var(--muted); }
+.tag { font-size: 9.5px; letter-spacing: 0.1em; fill: var(--muted); }
+.grp { font-size: 10.5px; letter-spacing: 0.1em; fill: var(--muted); }
+.rn { font-size: 12px; fill: var(--ink); }
+.rr { font-size: 11.5px; fill: var(--muted); }
+.zebra { fill: var(--paper); opacity: 0.6; }
+.badge { fill: var(--sunk); stroke: var(--line); stroke-width: 0.8; }
+.bt { font-size: 10px; font-weight: 700; fill: var(--ink); }
+.div { stroke: var(--sunk); stroke-width: 1; }
+.dot { fill: var(--ink); }
+.ed { fill: none; stroke: var(--ink); stroke-width: 1.3; }
+.ed.soft { stroke-dasharray: 5 4; }
+.ed.halt { stroke: var(--halt); stroke-width: 2; }
+.ed.mut { stroke: var(--line); stroke-dasharray: 2 3; }
+.halo { fill: none; stroke: var(--surface); stroke-width: 8; }
+.lb { font-size: 11.5px; fill: var(--muted); paint-order: stroke;
+  stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+.lb.halt { fill: var(--halt); }
+.ah { fill: var(--ink); }
+.ah-h { fill: var(--halt); }
+.ah-m { fill: var(--line); }
+</style><rect width="100%" height="100%" class="bg"/><defs><marker id="f1-a" viewBox="0 0 10 10" refX="9.6" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0.8 L10,5 L0,9.2 z" class="ah"/></marker><marker id="f1-h" viewBox="0 0 10 10" refX="9.6" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0.8 L10,5 L0,9.2 z" class="ah-h"/></marker><marker id="f1-m" viewBox="0 0 10 10" refX="9.6" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0.8 L10,5 L0,9.2 z" class="ah-m"/></marker></defs><rect x="60" y="60" width="210" height="84" rx="6" class="nd live"/><text x="70" y="80" class="t1" text-anchor="start">rag/eval</text><text x="70" y="97" class="t2" text-anchor="start">scorers over evidence bundles,</text><text x="70" y="112" class="t2" text-anchor="start">and golden files</text><rect x="340" y="60" width="210" height="84" rx="6" class="nd live"/><text x="350" y="80" class="t1" text-anchor="start">rag/chat</text><text x="350" y="97" class="t2" text-anchor="start">one grounded chat turn: compact,</text><text x="350" y="112" class="t2" text-anchor="start">rewrite, retrieve, answer</text><rect x="620" y="60" width="210" height="84" rx="6" class="nd live"/><text x="630" y="80" class="t1" text-anchor="start">eval</text><text x="630" y="97" class="t2" text-anchor="start">suites over dataset × variants;</text><text x="630" y="112" class="t2" text-anchor="start">scorers and model judges</text><rect x="60" y="200" width="210" height="84" rx="6" class="nd live"/><text x="70" y="220" class="t1" text-anchor="start">rag/vivace</text><text x="70" y="237" class="t2" text-anchor="start">chunks as graph vertices,</text><text x="70" y="252" class="t2" text-anchor="start">searched by vector segment</text><rect x="340" y="200" width="210" height="84" rx="6" class="nd live"/><text x="350" y="220" class="t1" text-anchor="start">rag</text><text x="350" y="237" class="t2" text-anchor="start">chunk, embed, store, search;</text><text x="350" y="252" class="t2" text-anchor="start">fuse evidence, plan bounds</text><rect x="620" y="200" width="210" height="84" rx="6" class="nd live"/><text x="630" y="220" class="t1" text-anchor="start">harness</text><text x="630" y="237" class="t2" text-anchor="start">a persona&#x27;s bounded run:</text><text x="630" y="252" class="t2" text-anchor="start">budgets, deadline, admission</text><rect x="60" y="340" width="210" height="84" rx="6" class="nd live"/><text x="70" y="360" class="t1" text-anchor="start">conversation/vivace</text><text x="70" y="377" class="t2" text-anchor="start">stored conversations as graph</text><text x="70" y="392" class="t2" text-anchor="start">vertices, one JSON each</text><rect x="340" y="340" width="490" height="84" rx="6" class="nd live"/><text x="350" y="360" class="t1" text-anchor="start">cl-llm</text><text x="350" y="377" class="t2" text-anchor="start">conversations, tools and the tool loop, streaming;</text><text x="350" y="392" class="t2" text-anchor="start">providers: Anthropic, OpenAI-compatible, mock;</text><text x="350" y="407" class="t2" text-anchor="start">retry, then HTTP: the library&#x27;s one way out</text><rect x="60" y="480" width="210" height="84" rx="6" class="nd open"/><text x="70" y="500" class="t1" text-anchor="start">vivace-graph</text><text x="70" y="517" class="t2" text-anchor="start">graph-db/core: vertices,</text><text x="70" y="532" class="t2" text-anchor="start">transactions, vector segments</text><rect x="620" y="480" width="490" height="84" rx="6" class="nd virt"/><text x="630" y="500" class="t1" text-anchor="start">model services</text><text x="630" y="517" class="t2" text-anchor="start">the Anthropic Messages API, or any OpenAI-compatible</text><text x="630" y="532" class="t2" text-anchor="start">server: chat completions and embeddings</text><path d="M165,60 L165,36 L725,36 L725,60" class="ed" marker-end="url(#f1-a)"/><text x="445" y="30" class="lb" text-anchor="middle">scorers, by defscorer</text><path d="M230,144 L230,172 L400,172 L400,200" class="ed" marker-end="url(#f1-a)"/><text x="300" y="166" class="lb" text-anchor="middle">bundles</text><path d="M480,144 L480,200" class="ed" marker-end="url(#f1-a)"/><text x="488" y="184" class="lb" text-anchor="start">hits</text><path d="M550,124 L600,124 L600,242 L620,242" class="ed" marker-end="url(#f1-a)"/><text x="606" y="176" class="lb" text-anchor="start">three runs a turn</text><path d="M830,100 L865,100 L865,382 L830,382" class="ed" marker-end="url(#f1-a)"/><text x="871" y="250" class="lb" text-anchor="start">ask</text><path d="M445,284 L445,340" class="ed" marker-end="url(#f1-a)"/><text x="453" y="316" class="lb" text-anchor="start">ask; embeddings by retry</text><path d="M725,284 L725,340" class="ed" marker-end="url(#f1-a)"/><text x="733" y="316" class="lb" text-anchor="start">send, guarded</text><path d="M270,382 L340,382" class="ed" marker-end="url(#f1-a)"/><text x="305" y="376" class="lb" text-anchor="middle">protocol</text><path d="M270,242 L340,242" class="ed" marker-end="url(#f1-a)"/><text x="305" y="236" class="lb" text-anchor="middle">a store</text><path d="M60,242 L30,242 L30,522 L60,522" class="ed" marker-end="url(#f1-a)"/><text x="24" y="382" class="lb" text-anchor="middle" transform="rotate(-90 24 382)">chunks, vector search</text><path d="M165,424 L165,480" class="ed" marker-end="url(#f1-a)"/><text x="173" y="456" class="lb" text-anchor="start">one vertex each</text><path d="M725,424 L725,480" class="ed" marker-end="url(#f1-a)"/><text x="733" y="456" class="lb" text-anchor="start">HTTPS · JSON, SSE</text><text x="30" y="596" class="t3" text-anchor="start">Each box is an ASDF system, cl-llm/&lt;name&gt;, and each arrow points from a system to what it calls. Only the core makes HTTP calls: an embedder&#x27;s request goes through its retry.</text><text x="30" y="610" class="t3" text-anchor="start">rag/chat&#x27;s retrieve is a function the caller passes in, so it needs no store. Left out: rag/eval also uses eval&#x27;s report, and the test, live and bench systems.</text><text x="30" y="624" class="t3" text-anchor="start">Teal: this library&#x27;s systems. Amber: another library. Purple: the model side.</text></svg>
