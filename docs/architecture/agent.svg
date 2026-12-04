@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="1140" height="650" viewBox="0 0 1140 650" role="img" aria-label="the agent side: a model calls the agent&#x27;s tools, directly or over MCP; they read and write the memory, and retrieve evidence through rag and the claims source" xmlns="http://www.w3.org/2000/svg"><style>
+:root { --paper:#e9ecee; --surface:#f7f9fa; --sunk:#dfe4e7; --ink:#131b21; --muted:#56666f; --line:#79868e; --live:#0f6d63; --open:#8a5a00; --halt:#a02c26; --virt:#56399c;
+  --face-text: Charter, "Iowan Old Style", "Charis SIL", Cambria, Georgia,
+    "Times New Roman", serif;
+  --face-data: ui-monospace, "DejaVu Sans Mono", "Liberation Mono", Menlo,
+    Consolas, monospace; }
+@media (prefers-color-scheme: dark) {
+  :root { --paper:#0f1518; --surface:#172025; --sunk:#0a0f11; --ink:#e4eaed; --muted:#93a4ad; --line:#5d6a72; --live:#52c2b1; --open:#dda63f; --halt:#f2756c; --virt:#b49ae9; } }
+.bg { fill: var(--surface); }
+text { font-family: var(--face-text); }
+.nd { fill: var(--surface); stroke: var(--line); stroke-width: 1.2; }
+.nd.live { stroke: var(--live); stroke-width: 1.8; }
+.nd.virt { stroke: var(--virt); stroke-width: 1.8; }
+.nd.halt { stroke: var(--halt); stroke-width: 1.8; }
+.nd.open { stroke: var(--open); stroke-width: 1.8; }
+.nd.store { stroke: var(--ink); stroke-width: 2.6; }
+.nd.sub { stroke-dasharray: 5 3; }
+.nd.note { fill: none; stroke-dasharray: 2 3; }
+.rg { fill: none; stroke: var(--line); stroke-width: 1.2;
+  stroke-dasharray: 8 6; }
+.hostbox { fill: none; stroke: var(--ink); stroke-width: 1.4; }
+.rt, .t1, .tm, .tms, .tk, .tag, .grp, .rn, .bt {
+  font-family: var(--face-data); }
+.rt { font-size: 11px; letter-spacing: 0.08em; fill: var(--muted); }
+.t1 { font-size: 13px; font-weight: 700; fill: var(--ink); }
+.t2 { font-size: 12px; fill: var(--muted); }
+.t3 { font-size: 11px; fill: var(--muted); }
+.tm { font-size: 11.5px; fill: var(--ink); }
+.tms { font-size: 11.5px; font-weight: 700; fill: var(--ink); }
+.tk { font-size: 11px; fill: var(--muted); }
+.tby { font-size: 11px; font-style: italic; fill: var(--muted); }
+.tag { font-size: 9.5px; letter-spacing: 0.1em; fill: var(--muted); }
+.grp { font-size: 10.5px; letter-spacing: 0.1em; fill: var(--muted); }
+.rn { font-size: 12px; fill: var(--ink); }
+.rr { font-size: 11.5px; fill: var(--muted); }
+.zebra { fill: var(--paper); opacity: 0.6; }
+.badge { fill: var(--sunk); stroke: var(--line); stroke-width: 0.8; }
+.bt { font-size: 10px; font-weight: 700; fill: var(--ink); }
+.div { stroke: var(--sunk); stroke-width: 1; }
+.dot { fill: var(--ink); }
+.ed { fill: none; stroke: var(--ink); stroke-width: 1.3; }
+.ed.soft { stroke-dasharray: 5 4; }
+.ed.halt { stroke: var(--halt); stroke-width: 2; }
+.ed.mut { stroke: var(--line); stroke-dasharray: 2 3; }
+.halo { fill: none; stroke: var(--surface); stroke-width: 8; }
+.lb { font-size: 11.5px; fill: var(--muted); paint-order: stroke;
+  stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+.lb.halt { fill: var(--halt); }
+.ah { fill: var(--ink); }
+.ah-h { fill: var(--halt); }
+.ah-m { fill: var(--line); }
+</style><rect width="100%" height="100%" class="bg"/><defs><marker id="f2-a" viewBox="0 0 10 10" refX="9.6" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0.8 L10,5 L0,9.2 z" class="ah"/></marker><marker id="f2-h" viewBox="0 0 10 10" refX="9.6" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0.8 L10,5 L0,9.2 z" class="ah-h"/></marker><marker id="f2-m" viewBox="0 0 10 10" refX="9.6" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0.8 L10,5 L0,9.2 z" class="ah-m"/></marker></defs><rect x="60" y="60" width="210" height="84" rx="6" class="nd live"/><text x="70" y="80" class="t1" text-anchor="start">agent/prolog</text><text x="70" y="97" class="t2" text-anchor="start">one read-only, bounded Prolog</text><text x="70" y="112" class="t2" text-anchor="start">query tool over a store</text><rect x="340" y="60" width="210" height="84" rx="6" class="nd live"/><text x="350" y="80" class="t1" text-anchor="start">agent/mcp</text><text x="350" y="97" class="t2" text-anchor="start">the agent tools as an MCP</text><text x="350" y="112" class="t2" text-anchor="start">server, over stdio or TCP</text><rect x="620" y="60" width="210" height="84" rx="6" class="nd virt"/><text x="630" y="80" class="t1" text-anchor="start">an MCP client</text><text x="630" y="97" class="t2" text-anchor="start">a coding agent, which recalls</text><text x="630" y="112" class="t2" text-anchor="start">and concludes through it</text><rect x="60" y="200" width="490" height="84" rx="6" class="nd live"/><text x="70" y="220" class="t1" text-anchor="start">agent</text><text x="70" y="237" class="t2" text-anchor="start">nine tools for a model: recall, trace, decisions-citing,</text><text x="70" y="252" class="t2" text-anchor="start">conclude, conclude-absence, retract, list-taxonomy,</text><text x="70" y="267" class="t2" text-anchor="start">retrieve, plan-bounds; each a cl-llm tool</text><rect x="620" y="200" width="210" height="84" rx="6" class="nd"/><text x="630" y="220" class="t1" text-anchor="start">harness</text><text x="630" y="237" class="t2" text-anchor="start">a persona&#x27;s bounded run; the</text><text x="630" y="252" class="t2" text-anchor="start">agent records runs as beliefs</text><rect x="60" y="340" width="210" height="84" rx="6" class="nd live"/><text x="70" y="360" class="t1" text-anchor="start">memory</text><text x="70" y="377" class="t2" text-anchor="start">beliefs, notes and decisions as</text><text x="70" y="392" class="t2" text-anchor="start">temporal claims; a semantic index</text><rect x="340" y="340" width="210" height="84" rx="6" class="nd live"/><text x="350" y="360" class="t1" text-anchor="start">rag/claims</text><text x="350" y="377" class="t2" text-anchor="start">a store&#x27;s claims as rag evidence;</text><text x="350" y="392" class="t2" text-anchor="start">:searched-empty when none</text><rect x="620" y="340" width="210" height="84" rx="6" class="nd"/><text x="630" y="360" class="t1" text-anchor="start">rag</text><text x="630" y="377" class="t2" text-anchor="start">fuse, plan-bounds, embed</text><rect x="900" y="340" width="210" height="84" rx="6" class="nd"/><text x="910" y="360" class="t1" text-anchor="start">cl-llm</text><text x="910" y="377" class="t2" text-anchor="start">tools, ask, send;</text><text x="910" y="392" class="t2" text-anchor="start">retry and HTTP</text><rect x="60" y="480" width="490" height="84" rx="6" class="nd open"/><text x="70" y="500" class="t1" text-anchor="start">vivace-graph</text><text x="70" y="517" class="t2" text-anchor="start">graph-db/spacetime: temporal claims and sources;</text><text x="70" y="532" class="t2" text-anchor="start">graph-db/core: transactions, vector segments;</text><text x="70" y="547" class="t2" text-anchor="start">graph-db/query: guarded Prolog</text><rect x="620" y="480" width="490" height="84" rx="6" class="nd virt"/><text x="630" y="500" class="t1" text-anchor="start">model services</text><text x="630" y="517" class="t2" text-anchor="start">embeddings for the semantic index and retrieve;</text><text x="630" y="532" class="t2" text-anchor="start">chat for annotate-banners</text><path d="M620,100 L550,100" class="ed" marker-end="url(#f2-a)"/><text x="585" y="94" class="lb" text-anchor="middle">JSON-RPC</text><path d="M445,144 L445,200" class="ed" marker-end="url(#f2-a)"/><text x="437" y="176" class="lb" text-anchor="end">serves its tools</text><path d="M340,100 L270,100" class="ed soft" marker-end="url(#f2-a)"/><text x="305" y="94" class="lb" text-anchor="middle">if loaded</text><path d="M165,144 L165,200" class="ed" marker-end="url(#f2-a)"/><text x="173" y="176" class="lb" text-anchor="start">adds query</text><path d="M60,100 L30,100 L30,522 L60,522" class="ed" marker-end="url(#f2-a)"/><text x="24" y="300" class="lb" text-anchor="middle" transform="rotate(-90 24 300)">guarded Prolog</text><path d="M165,284 L165,340" class="ed" marker-end="url(#f2-a)"/><text x="173" y="316" class="lb" text-anchor="start">recall, conclude, retract</text><path d="M445,284 L445,340" class="ed" marker-end="url(#f2-a)"/><text x="453" y="316" class="lb" text-anchor="start">claim sources</text><path d="M550,230 L620,230" class="ed" marker-end="url(#f2-a)"/><text x="585" y="224" class="lb" text-anchor="middle">record-run</text><path d="M550,262 L585,262 L585,370 L620,370" class="ed" marker-end="url(#f2-a)"/><text x="591" y="316" class="lb" text-anchor="start">fuse, embed</text><path d="M520,200 L520,172 L1005,172 L1005,340" class="ed" marker-end="url(#f2-a)"/><text x="760" y="166" class="lb" text-anchor="middle">tools, ask</text><path d="M550,400 L620,400" class="ed" marker-end="url(#f2-a)"/><text x="585" y="394" class="lb" text-anchor="middle">evidence</text><path d="M830,262 L865,262 L865,370 L900,370" class="ed" marker-end="url(#f2-a)"/><text x="871" y="316" class="lb" text-anchor="start">send</text><path d="M830,400 L900,400" class="ed" marker-end="url(#f2-a)"/><text x="865" y="416" class="lb" text-anchor="middle">retry</text><path d="M165,424 L165,480" class="ed" marker-end="url(#f2-a)"/><text x="173" y="456" class="lb" text-anchor="start">claims, transactions</text><path d="M445,424 L445,480" class="ed" marker-end="url(#f2-a)"/><text x="453" y="456" class="lb" text-anchor="start">claims-touching</text><path d="M1005,424 L1005,480" class="ed" marker-end="url(#f2-a)"/><text x="1013" y="456" class="lb" text-anchor="start">HTTPS · JSON</text><text x="30" y="596" class="t3" text-anchor="start">The memory does not load cl-llm or rag: its semantic index is handed an embedding function, by agent or by the MCP server&#x27;s start-up. rag/claims serves any</text><text x="30" y="610" class="t3" text-anchor="start">store&#x27;s claims; it sees the memory only because agent passes it the belief family. agent/mcp finds agent/prolog&#x27;s tool by name at run time, not through ASDF.</text><text x="30" y="624" class="t3" text-anchor="start">Teal: this library&#x27;s systems. Grey: systems drawn in full in the first figure. Amber: another library. Purple: the model side. Dashed: a lookup by name.</text></svg>

@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="1180" height="560" viewBox="0 0 1180 560" role="img" aria-label="the memory store: beliefs and decision traces are temporal claims about endpoints; notes and banners are the sources they can link to; an endpoint vector embeds an endpoint" xmlns="http://www.w3.org/2000/svg"><style>
+:root { --paper:#e9ecee; --surface:#f7f9fa; --sunk:#dfe4e7; --ink:#131b21; --muted:#56666f; --line:#79868e; --live:#0f6d63; --open:#8a5a00; --halt:#a02c26; --virt:#56399c;
+  --face-text: Charter, "Iowan Old Style", "Charis SIL", Cambria, Georgia,
+    "Times New Roman", serif;
+  --face-data: ui-monospace, "DejaVu Sans Mono", "Liberation Mono", Menlo,
+    Consolas, monospace; }
+@media (prefers-color-scheme: dark) {
+  :root { --paper:#0f1518; --surface:#172025; --sunk:#0a0f11; --ink:#e4eaed; --muted:#93a4ad; --line:#5d6a72; --live:#52c2b1; --open:#dda63f; --halt:#f2756c; --virt:#b49ae9; } }
+.bg { fill: var(--surface); }
+text { font-family: var(--face-text); }
+.nd { fill: var(--surface); stroke: var(--line); stroke-width: 1.2; }
+.nd.live { stroke: var(--live); stroke-width: 1.8; }
+.nd.virt { stroke: var(--virt); stroke-width: 1.8; }
+.nd.halt { stroke: var(--halt); stroke-width: 1.8; }
+.nd.open { stroke: var(--open); stroke-width: 1.8; }
+.nd.store { stroke: var(--ink); stroke-width: 2.6; }
+.nd.sub { stroke-dasharray: 5 3; }
+.nd.note { fill: none; stroke-dasharray: 2 3; }
+.rg { fill: none; stroke: var(--line); stroke-width: 1.2;
+  stroke-dasharray: 8 6; }
+.hostbox { fill: none; stroke: var(--ink); stroke-width: 1.4; }
+.rt, .t1, .tm, .tms, .tk, .tag, .grp, .rn, .bt {
+  font-family: var(--face-data); }
+.rt { font-size: 11px; letter-spacing: 0.08em; fill: var(--muted); }
+.t1 { font-size: 13px; font-weight: 700; fill: var(--ink); }
+.t2 { font-size: 12px; fill: var(--muted); }
+.t3 { font-size: 11px; fill: var(--muted); }
+.tm { font-size: 11.5px; fill: var(--ink); }
+.tms { font-size: 11.5px; font-weight: 700; fill: var(--ink); }
+.tk { font-size: 11px; fill: var(--muted); }
+.tby { font-size: 11px; font-style: italic; fill: var(--muted); }
+.tag { font-size: 9.5px; letter-spacing: 0.1em; fill: var(--muted); }
+.grp { font-size: 10.5px; letter-spacing: 0.1em; fill: var(--muted); }
+.rn { font-size: 12px; fill: var(--ink); }
+.rr { font-size: 11.5px; fill: var(--muted); }
+.zebra { fill: var(--paper); opacity: 0.6; }
+.badge { fill: var(--sunk); stroke: var(--line); stroke-width: 0.8; }
+.bt { font-size: 10px; font-weight: 700; fill: var(--ink); }
+.div { stroke: var(--sunk); stroke-width: 1; }
+.dot { fill: var(--ink); }
+.ed { fill: none; stroke: var(--ink); stroke-width: 1.3; }
+.ed.soft { stroke-dasharray: 5 4; }
+.ed.halt { stroke: var(--halt); stroke-width: 2; }
+.ed.mut { stroke: var(--line); stroke-dasharray: 2 3; }
+.halo { fill: none; stroke: var(--surface); stroke-width: 8; }
+.lb { font-size: 11.5px; fill: var(--muted); paint-order: stroke;
+  stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+.lb.halt { fill: var(--halt); }
+.ah { fill: var(--ink); }
+.ah-h { fill: var(--halt); }
+.ah-m { fill: var(--line); }
+</style><rect width="100%" height="100%" class="bg"/><defs><marker id="f6-a" viewBox="0 0 10 10" refX="9.6" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0.8 L10,5 L0,9.2 z" class="ah"/></marker><marker id="f6-h" viewBox="0 0 10 10" refX="9.6" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0.8 L10,5 L0,9.2 z" class="ah-h"/></marker><marker id="f6-m" viewBox="0 0 10 10" refX="9.6" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0.8 L10,5 L0,9.2 z" class="ah-m"/></marker></defs><rect x="40" y="60" width="240" height="119" rx="6" class="nd store"/><text x="50" y="74" class="tag" text-anchor="start">SOURCE · memory/schema.lisp</text><text x="50" y="90" class="t1" text-anchor="start">memory-note</text><text x="50" y="105" class="tk" text-anchor="start">key note-name (:memory-note)</text><line x1="40" y1="112" x2="280" y2="112" class="div"/><text x="50" y="126" class="tm" text-anchor="start">description, type</text><text x="50" y="141" class="tm" text-anchor="start">modified (RFC 3339)</text><text x="50" y="156" class="tm" text-anchor="start">body</text><text x="50" y="171" class="tby" text-anchor="start">by capture-memory-dir</text><rect x="40" y="280" width="240" height="119" rx="6" class="nd store"/><text x="50" y="294" class="tag" text-anchor="start">SOURCE · memory/schema.lisp</text><text x="50" y="310" class="t1" text-anchor="start">memory-banner</text><text x="50" y="325" class="tk" text-anchor="start">key bn-key: &lt;note&gt;#&lt;position&gt;</text><line x1="40" y1="332" x2="280" y2="332" class="div"/><text x="50" y="346" class="tm" text-anchor="start">bn-note ⇢ note-name</text><text x="50" y="361" class="tm" text-anchor="start">bn-position, bn-kind</text><text x="50" y="376" class="tm" text-anchor="start">bn-date, bn-text, bn-link</text><text x="50" y="391" class="tby" text-anchor="start">by scan-banners in capture</text><rect x="420" y="60" width="330" height="164" rx="6" class="nd store"/><text x="430" y="74" class="tag" text-anchor="start">CLAIM FAMILY · graph-db/spacetime</text><text x="430" y="90" class="t1" text-anchor="start">belief (unary, binary)</text><text x="430" y="105" class="tk" text-anchor="start">key producer, subject, relation, start</text><line x1="420" y1="112" x2="750" y2="112" class="div"/><text x="430" y="126" class="tm" text-anchor="start">subject: namespace . key</text><text x="430" y="141" class="tm" text-anchor="start">object: namespace . key (binary)</text><text x="430" y="156" class="tm" text-anchor="start">relation, producer, method</text><text x="430" y="171" class="tm" text-anchor="start">standing, confidence</text><text x="430" y="186" class="tm" text-anchor="start">extent: when it held</text><text x="430" y="201" class="tm" text-anchor="start">transaction extent: when stored</text><text x="430" y="216" class="tby" text-anchor="start">by record-belief, record-absence, conclude</text><rect x="840" y="60" width="300" height="149" rx="6" class="nd store"/><text x="850" y="74" class="tag" text-anchor="start">CLAIM FAMILY · graph-db/spacetime</text><text x="850" y="90" class="t1" text-anchor="start">trace (binary)</text><text x="850" y="105" class="tk" text-anchor="start">key subject (:decision . id)</text><line x1="840" y1="112" x2="1140" y2="112" class="div"/><text x="850" y="126" class="tm" text-anchor="start">relation: concluded, attempted,</text><text x="850" y="141" class="tm" text-anchor="start">  refused or evidence</text><text x="850" y="156" class="tm" text-anchor="start">object ⇢ (:claim . cite),</text><text x="850" y="171" class="tm" text-anchor="start">  (:rule . r), (:violation . v)</text><text x="850" y="186" class="tm" text-anchor="start">method: a store, a violation</text><text x="850" y="201" class="tby" text-anchor="start">by conclude</text><rect x="420" y="330" width="330" height="119" rx="6" class="nd store"/><text x="430" y="344" class="tag" text-anchor="start">VERTEX · memory/schema.lisp</text><text x="430" y="360" class="t1" text-anchor="start">endpoint-vector</text><text x="430" y="375" class="tk" text-anchor="start">key none unique: ev-endpoint-index</text><line x1="420" y1="382" x2="750" y2="382" class="div"/><text x="430" y="396" class="tm" text-anchor="start">ev-namespace, ev-key ⇢ endpoint</text><text x="430" y="411" class="tm" text-anchor="start">ev-model</text><text x="430" y="426" class="tm" text-anchor="start">embedding (vector segment)</text><text x="430" y="441" class="tby" text-anchor="start">by the endpoint indexer</text><path d="M420,122 L280,122" class="ed" marker-end="url(#f6-a)"/><text x="350" y="116" class="lb" text-anchor="middle">subject-of, object-of</text><path d="M420,137 L330,137 L330,342 L280,342" class="ed" marker-end="url(#f6-a)"/><text x="336" y="250" class="lb" text-anchor="start">subject-of, object-of</text><path d="M40,357 L20,357 L20,122 L40,122" class="ed soft" marker-end="url(#f6-a)"/><text x="14" y="240" class="lb" text-anchor="middle" transform="rotate(-90 14 240)">by name</text><path d="M840,152 L750,152" class="ed soft" marker-end="url(#f6-a)"/><text x="795" y="146" class="lb" text-anchor="middle">a cite</text><path d="M585,330 L585,224" class="ed soft" marker-end="url(#f6-a)"/><text x="593" y="300" class="lb" text-anchor="start">the same namespace . key</text><text x="30" y="488" class="t3" text-anchor="start">A binary belief&#x27;s key also holds its object. An absence is a unary belief with an absence standing; a decision is the trace claims sharing its subject. Superseded-by and outdated-by are worked out when recall</text><text x="30" y="502" class="t3" text-anchor="start">reads; a retraction closes the transaction extent and deletes nothing. Only memory-note and memory-banner nodes get the engine&#x27;s edges; every other endpoint</text><text x="30" y="516" class="t3" text-anchor="start">is a namespace . key pair, such as :digest for a note&#x27;s content hash. Left out: the engine&#x27;s indexes and constraints on the claim families.</text><text x="30" y="530" class="t3" text-anchor="start">Solid: the engine&#x27;s edges. Dashed: a link by value, not an edge.</text></svg>

@@ -6,6 +6,9 @@ Supports **Anthropic** and **local / OpenAI-compatible** endpoints (llama.cpp,
 Ollama, vLLM, LM Studio). SBCL is the primary target; ECL and Clozure are
 supported by construction — the library uses no threads.
 
+How the systems fit together, in figures:
+[`docs/architecture.md`](docs/architecture.md).
+
 ## Install
 
 cl-llm is not in the Quicklisp dist, and neither are the libraries its
