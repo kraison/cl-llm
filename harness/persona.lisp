@@ -46,7 +46,7 @@
 
 (defparameter +parameter-keys+
   '(:temperature :max-tokens :top-p :stop :response-format :grammar
-    :chat-template-kwargs))
+    :chat-template-kwargs :provider-routing :reasoning :usage-accounting))
 (defparameter +provider-keys+ '(:kind :base-url :model :api-key-file))
 (defparameter +budget-keys+
   '(:max-turns :max-run-tokens :max-seconds :max-concurrent :max-queued

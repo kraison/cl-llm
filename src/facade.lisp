@@ -25,9 +25,16 @@ The bound is not a nicety: without it a model that keeps requesting tools loops
 forever, burning tokens.")
 
 (defun collect-parameters (&key temperature max-tokens top-p stop
-                                response-format grammar chat-template-kwargs)
+                                response-format grammar chat-template-kwargs
+                                provider-routing reasoning usage-accounting)
   "Build the conversation parameter plist, omitting unset values."
   (let ((parameters '()))
+    (when usage-accounting
+      (setf (getf parameters :usage-accounting) usage-accounting))
+    (when reasoning
+      (setf (getf parameters :reasoning) reasoning))
+    (when provider-routing
+      (setf (getf parameters :provider-routing) provider-routing))
     (when chat-template-kwargs
       (setf (getf parameters :chat-template-kwargs) chat-template-kwargs))
     (when grammar (setf (getf parameters :grammar) grammar))
@@ -74,12 +81,15 @@ When TOOLS is non-nil the tool loop runs to completion before returning."
                         (max-tool-turns *max-tool-turns*)
                         (response-format nil)
                         (grammar nil)
-                        (chat-template-kwargs nil))
+                        (chat-template-kwargs nil)
+                        (provider-routing nil)
+                        (reasoning nil)
+                        (usage-accounting nil))
   "Ask PROMPT and return (values TEXT RESPONSE).
 The single-shot entry point: it builds a throwaway conversation. Use
 MAKE-CONVERSATION and SEND to keep history across turns. RESPONSE-FORMAT,
-GRAMMAR and CHAT-TEMPLATE-KWARGS are OpenAI-compatible only; see
-COLLECT-PARAMETERS."
+GRAMMAR, CHAT-TEMPLATE-KWARGS, PROVIDER-ROUTING, REASONING and
+USAGE-ACCOUNTING are OpenAI-compatible only; see COLLECT-PARAMETERS."
   (let ((conversation (make-conversation
                        :provider provider
                        :model model
@@ -92,7 +102,11 @@ COLLECT-PARAMETERS."
                                     :response-format response-format
                                     :grammar grammar
                                     :chat-template-kwargs
-                                    chat-template-kwargs))))
+                                    chat-template-kwargs
+                                    :provider-routing provider-routing
+                                    :reasoning reasoning
+                                    :usage-accounting
+                                    usage-accounting))))
     (let ((response (send conversation prompt :tools tools
                                               :max-tool-turns max-tool-turns)))
       (values (response-text response) response))))

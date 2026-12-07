@@ -77,6 +77,26 @@ through JSON:JVALUE, so :TRUE and :FALSE mean the same in both."
            object))
         (t (apply #'json:jobject kwargs))))
 
+(defun openai-parameter-key (key)
+  "KEY as a JSON object key: snake_case, as JSON:JOBJECT maps it."
+  (if (stringp key)
+      key
+      (substitute #\_ #\- (string-downcase (string key)))))
+
+(defun openai-parameter-object (parameters)
+  "PARAMETERS, a plist, as a JSON object for a router's nested object.
+A list value is a JSON array, T is true, and an explicit NIL is false --
+unlike JSON:JOBJECT, which omits a NIL value (#101)."
+  (when parameters
+    (let ((object (make-hash-table :test 'equal)))
+      (loop for (key value) on parameters by #'cddr
+            do (setf (gethash (openai-parameter-key key) object)
+                     (cond ((null value) nil)
+                           ((listp value)
+                            (map 'vector #'json:jvalue value))
+                           (t (json:jvalue value)))))
+      object)))
+
 (defmethod encode-request ((provider openai-compatible-provider) conversation
                            &key stream tools)
   (let* ((parameters (conversation-parameters conversation))
@@ -105,6 +125,10 @@ through JSON:JVALUE, so :TRUE and :FALSE mean the same in both."
       :grammar (getf parameters :grammar)
       :chat_template_kwargs
       (openai-chat-template-kwargs (getf parameters :chat-template-kwargs))
+      :provider (openai-parameter-object (getf parameters :provider-routing))
+      :reasoning (openai-parameter-object (getf parameters :reasoning))
+      :usage (when (getf parameters :usage-accounting)
+               (json:jobject :include :true))
       :tools (when tools
                (map 'vector (lambda (tool) (encode-tool provider tool)) tools))
       :stream (when stream :true)))))
@@ -152,6 +176,8 @@ through JSON:JVALUE, so :TRUE and :FALSE mean the same in both."
                  (map 'list #'openai-decode-tool-call tool-calls)))
      :stop-reason (openai-stop-reason (json:jget choice "finish_reason"))
      :model (json:jget payload "model")
+     :provider (json:jget payload "provider")
+     :cost (json:jget payload "usage" "cost")
      :usage (when usage
               (make-instance 'usage
                              :input-tokens (json:jget usage "prompt_tokens")

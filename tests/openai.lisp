@@ -125,6 +125,63 @@ plist's :false and a hash table's are both a JSON false."
       (setf (gethash "enable_thinking" table) :false)
       (is (search "\"enable_thinking\":false" (raw table))))))
 
+(test routing-object-is-sent-only-when-set
+  "A router's provider object carries the order, and an explicit NIL is
+false, not an omitted key (#101)."
+  (let ((body (openai-body-with
+               '(:provider-routing
+                 (:order ("deepinfra/fp8") :allow-fallbacks nil
+                  :require-parameters t)))))
+    (is (equal '("deepinfra/fp8")
+               (coerce (json:jget body "provider" "order") 'list)))
+    (let ((provider (json:jget body "provider")))
+      (is (eq t (nth-value 1 (gethash "allow_fallbacks" provider))))
+      (is (null (gethash "allow_fallbacks" provider))))
+    (is (eq t (json:jget body "provider" "require_parameters"))))
+  (is (null (nth-value 1 (gethash "provider" (openai-body-with nil))))))
+
+(test reasoning-object-is-sent-only-when-set
+  "A reasoning object maps keys the same way, and false stays false (#101)."
+  (is (string= "none"
+               (json:jget (openai-body-with '(:reasoning (:effort "none")))
+                          "reasoning" "effort")))
+  (let ((reasoning (json:jget (openai-body-with '(:reasoning (:enabled nil)))
+                              "reasoning")))
+    (is (eq t (nth-value 1 (gethash "enabled" reasoning))))
+    (is (null (gethash "enabled" reasoning))))
+  (is (null (nth-value 1 (gethash "reasoning" (openai-body-with nil))))))
+
+(test usage-accounting-asks-for-usage
+  "True asks the router to include usage; NIL or absent sends no usage key."
+  (is (eq t (json:jget (openai-body-with '(:usage-accounting t))
+                       "usage" "include")))
+  (let ((body (openai-body-with '(:usage-accounting nil))))
+    (is (null (nth-value 1 (gethash "usage" body)))))
+  (is (null (nth-value 1 (gethash "usage" (openai-body-with nil))))))
+
+(test a-request-without-them-is-unchanged
+  "A request using only the older parameters must encode byte for byte as
+it did before #101."
+  (let ((encoded
+          (llm:encode-request
+           (test-openai-provider)
+           (llm:make-conversation
+            :messages (list (llm:make-message :user "hi"))
+            :parameters
+            (list :temperature 0.2 :max-tokens 500
+                  :response-format
+                  (llm:json-schema-format (json:jobject :type "object"))
+                  :chat-template-kwargs '(:enable-thinking :false))))))
+    (is (string=
+         (concatenate
+          'string
+          "{\"model\":\"llama3.1\",\"messages\":[{\"role\":\"user\","
+          "\"content\":\"hi\"}],\"max_tokens\":500,\"temperature\":0.2,"
+          "\"response_format\":{\"type\":\"json_schema\",\"json_schema\":"
+          "{\"name\":\"reply\",\"schema\":{\"type\":\"object\"}}},"
+          "\"chat_template_kwargs\":{\"enable_thinking\":false}}")
+         encoded))))
+
 (test ask-openai-sends-response-format-and-grammar
   (with-fake-driver (d (:status 200 :body (openai-response-fixture)))
     (let ((llm:*provider* (test-openai-provider)))
@@ -215,6 +272,23 @@ content."
              p (json:parse "{\"choices\":[{\"finish_reason\":\"length\",
                               \"message\":{\"content\":\"x\"}}]}"))))
     (is (eq :max-tokens (llm:response-stop-reason r)))))
+
+(test response-provider-and-cost-are-read
+  "A router names the serving provider and charges a cost (#101)."
+  (let ((r (llm:decode-response
+            (test-openai-provider)
+            (json:parse "{\"provider\":\"DeepInfra\",\"choices\":[{\"message\":
+              {\"content\":\"pong\"},\"finish_reason\":\"stop\"}],
+              \"usage\":{\"prompt_tokens\":7,\"completion_tokens\":24,
+                        \"cost\":7.742e-06}}"))))
+    (is (string= "DeepInfra" (llm:response-provider r)))
+    (is (< (abs (- 7.742e-06 (llm:response-cost r))) 1e-12))))
+
+(test response-provider-and-cost-are-nil-when-absent
+  (let ((r (llm:decode-response (test-openai-provider)
+                                (json:parse (openai-response-fixture)))))
+    (is (null (llm:response-provider r)))
+    (is (null (llm:response-cost r)))))
 
 (test openai-chat-request-end-to-end
   (with-fake-driver (d (:status 200 :body (openai-response-fixture)))

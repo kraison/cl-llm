@@ -95,6 +95,11 @@ decoded JSON arguments, keyed by string."))
                 :documentation "One of :END-TURN, :TOOL-USE, :MAX-TOKENS, :STOP, or NIL.")
    (model :initarg :model :initform nil :accessor response-model)
    (usage :initarg :usage :initform nil :accessor response-usage)
+   (provider :initarg :provider :initform nil :accessor response-provider
+             :documentation "The provider that served the reply, when named.
+A router may report the backend that actually answered (#101).")
+   (cost :initarg :cost :initform nil :accessor response-cost
+         :documentation "The reply's cost, when reported (#101).")
    (raw :initarg :raw :initform nil :accessor response-raw
         :documentation "The decoded provider payload, for escape hatches."))
   (:documentation "One assistant reply."))

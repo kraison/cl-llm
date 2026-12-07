@@ -141,6 +141,11 @@ response and parses back a numeric score.
 Non-streaming tool use is fully supported against OpenAI-compatible endpoints,
 which also take `:response-format` (a JSON schema), `:grammar` and
 `:chat-template-kwargs` (such as `(:enable-thinking :false)`) as parameters.
+A router additionally takes `:provider-routing` (such as `(:order
+("deepinfra/fp8") :allow-fallbacks nil)`) and `:reasoning` (such as
+`(:effort "none")`) as nested JSON objects, and `:usage-accounting t` to ask
+for usage accounting. A response's serving provider and cost are available as
+`response-provider` and `response-cost`.
 Streaming tool calls are not: `parse-stream-event` terminates the stream
 cleanly on a `tool_calls` delta but does not assemble it into a tool-use part,
 so a streamed response that needs tool use should fall back to `chat-request`.
