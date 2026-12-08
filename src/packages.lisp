@@ -88,7 +88,7 @@
    ;; responses
    #:response #:response-content #:response-stop-reason #:response-model
    #:response-usage #:response-raw #:response-text #:response-tool-calls
-   #:response-message #:response-reasoning
+   #:response-message #:response-reasoning #:response-provider #:response-cost
    #:usage #:usage-input-tokens #:usage-output-tokens
    ;; providers and protocol
    #:provider #:anthropic-provider #:openai-compatible-provider

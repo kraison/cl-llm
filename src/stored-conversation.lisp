@@ -113,15 +113,36 @@ conversation, and ANNOTATION to its turns.  Returns SC."
 
 (defparameter +parameter-keys+
   '(("temperature" . :temperature) ("max-tokens" . :max-tokens)
-    ("top-p" . :top-p) ("stop" . :stop)))
+    ("top-p" . :top-p) ("stop" . :stop)
+    ("provider-routing" . :provider-routing)
+    ("reasoning" . :reasoning)
+    ("usage-accounting" . :usage-accounting)))
+
+(defun %parameter-name (key)
+  "KEY as a JSON object key: snake_case, as the request encoder sends it."
+  (if (stringp key)
+      key
+      (substitute #\_ #\- (string-downcase (string key)))))
+
+(defun %parameter-value->json (value)
+  "VALUE as JSON-ready data: a plist becomes an object, a list an array,
+and NIL stays false (jzon writes NIL as false)."
+  (cond ((null value) nil)
+        ((and (listp value) (keywordp (first value)))
+         (let ((object (make-hash-table :test #'equal)))
+           (loop for (key item) on value by #'cddr
+                 do (setf (gethash (%parameter-name key) object)
+                          (%parameter-value->json item)))
+           object))
+        ((listp value) (map 'vector #'%parameter-value->json value))
+        (t value)))
 
 (defun %parameters->json (plist)
   (let ((h (make-hash-table :test #'equal)))
     (loop for (name . key) in +parameter-keys+
           for value = (getf plist key)
           when value
-            do (setf (gethash name h)
-                     (if (listp value) (coerce value 'vector) value)))
+            do (setf (gethash name h) (%parameter-value->json value)))
     h))
 
 (defun stored-conversation-to-json (sc)
@@ -187,14 +208,23 @@ null; anything else signals LLM-PARSE-ERROR naming KEY."
                        (%typed object "content" #'%array-p "an array"
                                #())))))
 
+(defun %json->parameter-value (value)
+  "VALUE as a Lisp parameter value: an object becomes a plist with keyword
+keys, an array a list."
+  (cond ((hash-table-p value)
+         (loop for key being the hash-keys of value using (hash-value item)
+               append (list (intern (substitute #\- #\_ (string-upcase key))
+                                    :keyword)
+                            (%json->parameter-value item))))
+        ((%array-p value) (map 'list #'%json->parameter-value value))
+        (t value)))
+
 (defun %json->parameters (object)
   ;; A string :STOP stays a string: it is a vector too.
   (loop for (name . key) in +parameter-keys+
         for value = (and (hash-table-p object) (json:jget object name))
         when value
-          append (list key (if (%array-p value)
-                               (coerce value 'list)
-                               value))))
+          append (list key (%json->parameter-value value))))
 
 (defun stored-conversation-from-json (string)
   "The STORED-CONVERSATION STRING encodes.  Unknown keys are ignored and

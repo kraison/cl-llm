@@ -66,6 +66,22 @@
                    (harness:persona-name (harness:find-persona source "echo"))))
       (is (null (harness:find-persona source "absent"))))))
 
+(test a-persona-accepts-the-new-keys
+  "The router parameters pass validation; a misspelt one is still refused."
+  (let ((provider (llm:make-mock-provider)))
+    (harness:make-persona
+     :name "t-router"
+     :provider provider
+     :parameters '(:provider-routing
+                   (:order ("deepinfra/fp8") :allow-fallbacks nil
+                    :require-parameters t)
+                   :reasoning (:effort "none")
+                   :usage-accounting t))
+    (signals harness:persona-error
+      (harness:make-persona :name "t-misspelt" :provider provider
+                            :parameters '(:provider-routeing
+                                          (:order ("x")))))))
+
 (test persona-key-file-unreadable
   (let ((p (harness:make-persona
             :name "keyless"
