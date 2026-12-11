@@ -330,3 +330,58 @@
         (ignore-errors (gdb:close-graph other))
         (ignore-errors (uiop:delete-directory-tree
                         (pathname other-dir) :validate t))))))
+
+(test turn-store-a-first-save-persists
+  ;; One save of an object the store never saw, then a reopen.
+  (with-turn-graph (g dir)
+    (let* ((store (cv:make-turn-conversation-store g))
+           (sc (llm:make-stored-conversation :owner "ada" :title "once"))
+           (id (llm:stored-conversation-id sc)))
+      (llm:record-turn sc "q" "a" (%ann "standalone" "q?"))
+      (llm:save-conversation store sc)
+      (gdb:close-graph g)
+      (let ((reopened (gdb:open-graph +turn-graph-name+ dir
+                                      :buffer-pool-size 1000)))
+        (unwind-protect
+             (let* ((again (cv:make-turn-conversation-store reopened))
+                    (back (llm:load-conversation again id)))
+               (is (string= (llm:stored-conversation-to-json sc)
+                            (llm:stored-conversation-to-json back)))
+               (is (equal '("once")
+                          (mapcar #'llm:conversation-summary-title
+                                  (llm:conversation-summaries
+                                   again "ada")))))
+          (gdb:close-graph reopened))))))
+
+(test turn-store-another-owner-reads-no-part
+  (with-turn-graph (g)
+    (let* ((store (cv:make-turn-conversation-store g))
+           (sc (llm:new-conversation store "ada"))
+           (reads 0))
+      (llm:record-turn sc "q" "a")
+      (llm:save-conversation store sc)
+      (let ((cv::*turn-store-hook*
+              (lambda (event &optional size)
+                (declare (ignore size))
+                (when (eq event :part-read) (incf reads)))))
+        (is (null (llm:load-conversation
+                   store (llm:stored-conversation-id sc) :owner "bob"))))
+      (is (= 0 reads)))))
+
+(test turn-store-annotations-alone-keep-their-order
+  ;; Saves that add a turn's annotation and no message.
+  (with-turn-graph (g)
+    (let* ((store (cv:make-turn-conversation-store g))
+           (sc (llm:new-conversation store "ada")))
+      (llm:record-turn sc "q" "a" (%ann "n" 0))
+      (llm:save-conversation store sc)
+      (loop for n from 1 to 4
+            do (setf (llm:stored-conversation-turns sc)
+                     (append (llm:stored-conversation-turns sc)
+                             (list (%ann "n" n))))
+               (llm:save-conversation store sc))
+      (is (equal '(0 1 2 3 4)
+                 (mapcar (lambda (turn) (gethash "n" turn))
+                         (llm:stored-conversation-turns
+                          (llm:load-conversation
+                           store (llm:stored-conversation-id sc)))))))))

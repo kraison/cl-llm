@@ -88,27 +88,27 @@ whose name was declared with DEFINE-TURN-CONVERSATION-STORE."))
          (c (llm:stored-conversation-conversation sc))
          (messages (length (llm:conversation-messages c)))
          (turns (length (llm:stored-conversation-turns sc))))
-    (flet ((fill-head (head)
-             (setf (cv-id head) (llm:stored-conversation-id sc)
-                   (cv-owner head)
-                   (%owner-key (llm:stored-conversation-owner sc))
-                   (cv-title head) (llm:stored-conversation-title sc)
-                   (cv-created head)
-                   (llm:stored-conversation-created sc)
-                   (cv-updated head)
-                   (llm:stored-conversation-updated sc)
-                   (cv-current head)
-                   (and (llm:stored-conversation-current-p sc) t)
-                   (cv-head head)
-                   (llm:stored-conversation-head-json sc)
-                   (cv-messages head) messages
-                   (cv-turns head) turns)
-             head))
+    (let ((id (llm:stored-conversation-id sc))
+          (owner (%owner-key (llm:stored-conversation-owner sc)))
+          (title (llm:stored-conversation-title sc))
+          (created (llm:stored-conversation-created sc))
+          (updated (llm:stored-conversation-updated sc))
+          (current (and (llm:stored-conversation-current-p sc) t))
+          (head (llm:stored-conversation-head-json sc)))
       (if vertex
-          (let ((copy (fill-head (gdb:copy vertex))))
+          (let ((copy (gdb:copy vertex)))
+            (setf (cv-id copy) id (cv-owner copy) owner
+                  (cv-title copy) title (cv-created copy) created
+                  (cv-updated copy) updated (cv-current copy) current
+                  (cv-head copy) head (cv-messages copy) messages
+                  (cv-turns copy) turns)
             (gdb:save copy)
             copy)
-          (fill-head (make-turn-conversation-vertex :graph graph))))))
+          (make-turn-conversation-vertex
+           :cv-id id :cv-owner owner :cv-title title
+           :cv-created created :cv-updated updated :cv-current current
+           :cv-head head :cv-messages messages :cv-turns turns
+           :graph graph)))))
 
 (defun %turn-write-part (store sc vertex place messages-from turns-from)
   "Write one part beyond MESSAGES-FROM and TURNS-FROM, edged from VERTEX."
@@ -147,32 +147,34 @@ whose name was declared with DEFINE-TURN-CONVERSATION-STORE."))
          (c (llm:stored-conversation-conversation sc))
          (messages (length (llm:conversation-messages c)))
          (turns (length (llm:stored-conversation-turns sc)))
-         (id (llm:stored-conversation-id sc))
-         (vertex (%turn-head-vertex store id)))
+         (id (llm:stored-conversation-id sc)))
     (gdb:with-transaction (:graph graph)
-      (cond
-        ((null vertex)
-         (let ((head (%turn-write-head store sc nil)))
-           (when (or (plusp messages) (plusp turns))
-             (%turn-write-part store sc head 0 0 0))))
-        ((and (%turn-mark-matches-p sc store
-                                    (cv-messages vertex)
-                                    (cv-turns vertex))
-              (>= messages (cv-messages vertex))
-              (>= turns (cv-turns vertex)))
-         (let ((saved-messages (cv-messages vertex))
-               (saved-turns (cv-turns vertex)))
-           (%turn-write-head store sc vertex)
-           (when (or (> messages saved-messages)
-                     (> turns saved-turns))
-             (%turn-write-part store sc vertex
-                               (length (%turn-part-edges vertex))
-                               saved-messages saved-turns))))
-        (t
-         (%turn-remove-parts graph vertex)
-         (let ((head (%turn-write-head store sc vertex)))
-           (when (or (plusp messages) (plusp turns))
-             (%turn-write-part store sc head 0 0 0))))))
+      (let ((vertex (%turn-head-vertex store id)))
+        (cond
+          ((null vertex)
+           (let ((head (%turn-write-head store sc nil)))
+             (when (or (plusp messages) (plusp turns))
+               (%turn-write-part store sc head 0 0 0))))
+          ((and (%turn-mark-matches-p sc store
+                                      (cv-messages vertex)
+                                      (cv-turns vertex))
+                (>= messages (cv-messages vertex))
+                (>= turns (cv-turns vertex)))
+           (let ((saved-messages (cv-messages vertex))
+                 (saved-turns (cv-turns vertex)))
+             (%turn-write-head store sc vertex)
+             (when (or (> messages saved-messages)
+                       (> turns saved-turns))
+               ;; A part's place is how much was saved before it:
+               ;; each appended part adds something, so it only grows.
+               (%turn-write-part store sc vertex
+                                 (+ saved-messages saved-turns)
+                                 saved-messages saved-turns))))
+          (t
+           (%turn-remove-parts graph vertex)
+           (let ((head (%turn-write-head store sc vertex)))
+             (when (or (plusp messages) (plusp turns))
+               (%turn-write-part store sc head 0 0 0)))))))
     (setf (llm:stored-conversation-store-mark sc)
           (%turn-mark store messages turns))
     sc))
@@ -204,11 +206,11 @@ whose name was declared with DEFINE-TURN-CONVERSATION-STORE."))
   (let* ((graph (turn-conversation-store-graph store))
          (gdb:*graph* graph)
          (vertex (and (stringp id) (%turn-head-vertex store id))))
-    (when vertex
-      (let ((sc (%turn-load-vertex store vertex)))
-        (when (or (null owner)
-                  (equal owner (llm:stored-conversation-owner sc)))
-          sc)))))
+    ;; Another owner's is refused before a part is read.
+    (when (and vertex
+               (or (null owner)
+                   (equal (%owner-key owner) (cv-owner vertex))))
+      (%turn-load-vertex store vertex))))
 
 (defmethod llm:conversation-summaries ((store turn-conversation-store)
                                        owner)
@@ -222,7 +224,7 @@ whose name was declared with DEFINE-TURN-CONVERSATION-STORE."))
                          :updated (cv-updated vertex)
                          :current-p (and (cv-current vertex) t)
                          :turns (cv-turns vertex)))
-          #'llm::%summary-before-p)))
+          #'llm:conversation-summary-before-p)))
 
 (defmethod llm:current-conversation ((store turn-conversation-store) owner)
   (let* ((graph (turn-conversation-store-graph store))

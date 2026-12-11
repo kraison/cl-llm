@@ -63,8 +63,9 @@ current; the previous current one is kept, no longer current."))
   (find-if #'stored-conversation-current-p
            (list-conversations store owner)))
 
-(defun %summary-before-p (a b)
-  "A comes before B: newest UPDATED, then newest CREATED, then id."
+(defun conversation-summary-before-p (a b)
+  "A is listed before B: newest UPDATED, then newest CREATED, then id.
+The order CONVERSATION-SUMMARIES answers in, for a store's own method."
   (let ((ua (conversation-summary-updated a))
         (ub (conversation-summary-updated b)))
     (cond ((/= ua ub) (> ua ub))
@@ -85,7 +86,7 @@ current; the previous current one is kept, no longer current."))
                    :current-p (and (stored-conversation-current-p sc) t)
                    :turns (length (stored-conversation-turns sc))))
                 (copy-list (list-conversations store owner)))
-        #'%summary-before-p))
+        #'conversation-summary-before-p))
 
 (defmethod make-conversation-current (store sc)
   (let ((id (stored-conversation-id sc)))

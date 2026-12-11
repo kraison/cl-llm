@@ -129,6 +129,7 @@
    #:list-conversations #:current-conversation #:make-conversation-current
    #:conversation-summaries #:delete-conversation
    #:conversation-summary #:make-conversation-summary
+   #:conversation-summary-before-p
    #:conversation-summary-id #:conversation-summary-title
    #:conversation-summary-created #:conversation-summary-updated
    #:conversation-summary-current-p #:conversation-summary-turns
