@@ -7,4 +7,7 @@
                     (#:gdb #:graph-db))
   (:export #:define-conversation-store
            #:graph-conversation-store #:make-graph-conversation-store
-           #:graph-conversation-store-graph))
+           #:graph-conversation-store-graph
+           #:define-turn-conversation-store
+           #:turn-conversation-store #:make-turn-conversation-store
+           #:turn-conversation-store-graph))

@@ -1,0 +1,332 @@
+;;;; tests-conversation-vivace/turn-store-tests.lisp -- the store that
+;;;; writes each save's turns once, mirroring store-tests.lisp (#103).
+
+(in-package #:cl-llm.conversation.vivace/tests)
+(in-suite :cl-llm-conversation-vivace)
+
+(test turn-store-new-is-current
+  (with-turn-graph (g)
+    (let* ((store (cv:make-turn-conversation-store g))
+           (first (llm:new-conversation store "ada" :title "one")))
+      (%age store first 10)
+      (let ((second (llm:new-conversation store "ada" :title "two")))
+        (is (string= (llm:stored-conversation-id second)
+                     (llm:stored-conversation-id
+                      (llm:current-conversation store "ada"))))
+        (is (null (llm:stored-conversation-current-p
+                   (llm:load-conversation
+                    store (llm:stored-conversation-id first)))))
+        (is (equal '("two" "one")
+                   (mapcar #'llm:stored-conversation-title
+                           (llm:list-conversations store "ada"))))))))
+
+(test turn-store-load-owner-scoped
+  (with-turn-graph (g)
+    (let* ((store (cv:make-turn-conversation-store g))
+           (id (llm:stored-conversation-id
+                (llm:new-conversation store "ada"))))
+      (is (string= "ada" (llm:stored-conversation-owner
+                          (llm:load-conversation store id))))
+      (is (null (llm:load-conversation store id :owner "bob")))
+      (is (null (llm:load-conversation store "absent")))
+      (is (null (llm:list-conversations store "bob"))))))
+
+(test turn-store-save-persists-turns
+  (with-turn-graph (g dir)
+    (let* ((store (cv:make-turn-conversation-store g))
+           (sc (llm:new-conversation store "ada"))
+           (id (llm:stored-conversation-id sc)))
+      (llm:record-turn sc "q" "a" (%ann "standalone" "q?"))
+      (llm:save-conversation store sc)
+      (gdb:close-graph g)
+      (let ((reopened (gdb:open-graph +turn-graph-name+ dir
+                                      :buffer-pool-size 1000)))
+        (unwind-protect
+             (let ((back (llm:load-conversation
+                          (cv:make-turn-conversation-store reopened) id)))
+               (is (= 2 (length (llm:conversation-messages
+                                 (llm:stored-conversation-conversation
+                                  back)))))
+               (is (string= "q?" (gethash "standalone"
+                                          (first
+                                           (llm:stored-conversation-turns
+                                            back))))))
+          (gdb:close-graph reopened))))))
+
+(test turn-store-make-current
+  (with-turn-graph (g)
+    (let* ((store (cv:make-turn-conversation-store g))
+           (scs (loop repeat 3
+                      collect (llm:new-conversation store "ada"))))
+      (llm:make-conversation-current store (first scs))
+      (let ((current
+              (remove-if-not #'llm:stored-conversation-current-p
+                             (llm:list-conversations store "ada"))))
+        (is (= 1 (length current)))
+        (is (string= (llm:stored-conversation-id (first scs))
+                     (llm:stored-conversation-id (first current))))))))
+
+(test turn-store-listing-order
+  (with-turn-graph (g)
+    (let* ((store (cv:make-turn-conversation-store g))
+           (first (llm:new-conversation store "ada" :title "first")))
+      (%age store first 100)
+      (llm:new-conversation store "ada" :title "second")
+      (is (equal '("second" "first")
+                 (mapcar #'llm:stored-conversation-title
+                         (llm:list-conversations store "ada")))))))
+
+(test turn-store-delete
+  (with-turn-graph (g dir)
+    (let* ((store (cv:make-turn-conversation-store g))
+           (sc (llm:new-conversation store "ada" :title "gone"))
+           (id (llm:stored-conversation-id sc))
+           (bob (llm:new-conversation store "bob"))
+           (bob-id (llm:stored-conversation-id bob)))
+      (llm:record-turn sc "q" "a")
+      (llm:save-conversation store sc)
+      (is (eq t (llm:delete-conversation store id)))
+      (is (null (llm:load-conversation store id)))
+      (is (null (llm:list-conversations store "ada")))
+      (is (null (llm:delete-conversation store id)))
+      (is (null (llm:delete-conversation store bob-id :owner "ada")))
+      (is (not (null (llm:load-conversation store bob-id))))
+      (is (null (llm:delete-conversation store "../x")))
+      (gdb:close-graph g)
+      (let ((reopened (gdb:open-graph +turn-graph-name+ dir
+                                      :buffer-pool-size 1000)))
+        (unwind-protect
+             (let ((store2 (cv:make-turn-conversation-store reopened)))
+               (is (null (llm:load-conversation store2 id)))
+               (is (null (llm:list-conversations store2 "ada")))
+               (is (not (null (llm:load-conversation store2 bob-id)))))
+          (gdb:close-graph reopened))))))
+
+(test turn-store-save-writes-only-what-is-new
+  (with-turn-graph (g)
+    (let* ((store (cv:make-turn-conversation-store g))
+           (sc (llm:new-conversation store "ada"))
+           (parts '())
+           (full-total 0)
+           (first-part nil))
+      (let ((cv::*turn-store-hook*
+              (lambda (event &optional size)
+                (when (eq event :part-written)
+                  (push size parts)
+                  (unless first-part (setf first-part size))))))
+        (dotimes (i 200)
+          (llm:record-turn sc (format nil "q~a" i) (format nil "a~a" i))
+          (incf full-total
+                (length (llm:stored-conversation-to-json sc)))
+          (llm:save-conversation store sc)))
+      (setf parts (nreverse parts))
+      (is (= 200 (length parts)))
+      (is (every (lambda (size) (and size (plusp size))) parts))
+      (is (< (reduce #'max parts) (* 3 first-part)))
+      (is (< (reduce #'+ parts) (/ full-total 10))))))
+
+(test turn-store-a-save-with-nothing-new-writes-no-part
+  (with-turn-graph (g)
+    (let* ((store (cv:make-turn-conversation-store g))
+           (sc (llm:new-conversation store "ada")))
+      (llm:record-turn sc "q" "a")
+      (llm:save-conversation store sc)
+      (let ((writes 0))
+        (let ((cv::*turn-store-hook*
+                (lambda (event &optional size)
+                  (declare (ignore size))
+                  (when (eq event :part-written)
+                    (incf writes)))))
+          (llm:save-conversation store sc))
+        (is (= 0 writes))
+        (is (= 1 (length (llm:stored-conversation-turns
+                          (llm:load-conversation
+                           store (llm:stored-conversation-id sc))))))))))
+
+(test turn-store-summaries-read-no-part
+  (with-turn-graph (g)
+    (let* ((store (cv:make-turn-conversation-store g))
+           (one (llm:new-conversation store "ada" :title "one"))
+           (two (llm:new-conversation store "ada" :title "two"))
+           (three (llm:new-conversation store "ada" :title "three")))
+      (llm:record-turn one "q1" "a1")
+      (llm:record-turn one "q2" "a2")
+      (llm:record-turn two "q3" "a3")
+      (llm:save-conversation store one)
+      (llm:save-conversation store two)
+      (llm:save-conversation store three)
+      (let ((reads 0))
+        (let ((cv::*turn-store-hook*
+                (lambda (event &optional size)
+                  (declare (ignore size))
+                  (when (eq event :part-read)
+                    (incf reads)))))
+          (llm:make-conversation-current store one)
+          (let ((summaries (llm:conversation-summaries store "ada")))
+            (is (= 3 (length summaries)))
+            (is (= 2 (llm:conversation-summary-turns
+                      (find "one" summaries
+                            :key #'llm:conversation-summary-title
+                            :test #'string=))))
+            (is (= 1 (llm:conversation-summary-turns
+                      (find "two" summaries
+                            :key #'llm:conversation-summary-title
+                            :test #'string=))))
+            (is (= 0 (llm:conversation-summary-turns
+                      (find "three" summaries
+                            :key #'llm:conversation-summary-title
+                            :test #'string=))))
+            (is (= 0 reads))
+            (let ((current (llm:current-conversation store "ada")))
+              (is (string= (llm:stored-conversation-id one)
+                           (llm:stored-conversation-id current)))
+              (is (= 4 (length (llm:conversation-messages
+                                (llm:stored-conversation-conversation
+                                 current)))))
+              (is (= 1 reads)))))))))
+
+(test turn-store-reads-back-in-order
+  (with-turn-graph (g dir)
+    (let* ((store (cv:make-turn-conversation-store g))
+           (sc (llm:make-stored-conversation
+                :owner "ada" :title "T" :system "Be terse." :model "m"
+                :parameters '(:max-tokens 100 :stop "END")))
+           (c (llm:stored-conversation-conversation sc))
+           (id (llm:stored-conversation-id sc))
+           (nested (%ann "a" 1)))
+      (llm:record-turn sc "q1" "a1" (%ann "standalone" "s1"))
+      (llm:save-conversation store sc)
+      (llm:record-turn sc "q2" "a2" (%ann "standalone" "s2"))
+      (llm:save-conversation store sc)
+      (llm:record-turn sc "q3" "a3" (%ann "standalone" "s3"))
+      (llm:save-conversation store sc)
+      (llm:add-message c (llm:make-message
+                          :assistant
+                          (list (llm:make-text-part "calling")
+                                (llm:make-tool-use-part
+                                 "t1" "add" (%ann "items" (vector nested))))))
+      (llm:add-message c (llm:make-message
+                          :user
+                          (list (llm:make-tool-result-part "t1" "3"))))
+      (setf (llm:stored-conversation-summary sc) "S"
+            (llm:stored-conversation-summarized sc) 2)
+      (llm:save-conversation store sc)
+      (let ((want (llm:stored-conversation-to-json sc)))
+        (gdb:close-graph g)
+        (let ((reopened (gdb:open-graph +turn-graph-name+ dir
+                                        :buffer-pool-size 1000)))
+          (unwind-protect
+               (let ((back (llm:load-conversation
+                            (cv:make-turn-conversation-store reopened) id)))
+                 (is (string= want
+                              (llm:stored-conversation-to-json back))))
+            (gdb:close-graph reopened)))))))
+
+(test turn-store-a-second-object-replaces
+  (with-turn-graph (g)
+    (let* ((store (cv:make-turn-conversation-store g))
+           (sc (llm:make-stored-conversation :owner "ada"))
+           (id (llm:stored-conversation-id sc)))
+      (llm:record-turn sc "q0" "a0")
+      (llm:save-conversation store sc)
+      (let ((first (llm:load-conversation store id))
+            (second (llm:load-conversation store id)))
+        (llm:record-turn first "first-q" "first-a")
+        (llm:record-turn second "second-q" "second-a")
+        (llm:save-conversation store first)
+        (llm:save-conversation store second)
+        (let* ((back (llm:load-conversation store id))
+               (texts (loop for m in (llm:conversation-messages
+                                      (llm:stored-conversation-conversation
+                                       back))
+                            append (loop for p in (llm:message-content m)
+                                         when (typep p 'llm:text-part)
+                                           collect (llm:part-text p)))))
+          (is (string= (llm:stored-conversation-to-json second)
+                       (llm:stored-conversation-to-json back)))
+          (is (= 4 (length (llm:conversation-messages
+                            (llm:stored-conversation-conversation
+                             back)))))
+          (is (not (find "first-q" texts :test #'string=))))))))
+
+(test turn-store-a-shorter-conversation-replaces
+  (with-turn-graph (g)
+    (let* ((store (cv:make-turn-conversation-store g))
+           (sc (llm:make-stored-conversation :owner "ada"))
+           (id (llm:stored-conversation-id sc))
+           (c (llm:stored-conversation-conversation sc)))
+      (llm:record-turn sc "q1" "a1")
+      (llm:record-turn sc "q2" "a2")
+      (llm:record-turn sc "q3" "a3")
+      (llm:save-conversation store sc)
+      (setf (llm:conversation-messages c)
+            (butlast (llm:conversation-messages c) 2))
+      (setf (llm:stored-conversation-turns sc)
+            (butlast (llm:stored-conversation-turns sc) 1))
+      (llm:save-conversation store sc)
+      (let ((back (llm:load-conversation store id)))
+        (is (= 4 (length (llm:conversation-messages
+                          (llm:stored-conversation-conversation back)))))
+        (is (= 2 (length (llm:stored-conversation-turns back))))))))
+
+(test turn-store-two-threads-one-id
+  (with-turn-graph (g)
+    (let* ((store (cv:make-turn-conversation-store g))
+           (sc (llm:make-stored-conversation :owner "ada"))
+           (id (llm:stored-conversation-id sc))
+           (json (llm:stored-conversation-to-json sc))
+           (threads
+             (loop repeat 16
+                   collect (bt:make-thread
+                            (lambda ()
+                              (llm:save-conversation
+                               store
+                               (llm:stored-conversation-from-json
+                                json)))))))
+      (mapc #'bt:join-thread threads)
+      (let ((gdb:*graph* g))
+        (is (= 1 (length
+                  (gdb:index-lookup
+                   g 'cv::turn-conversation-vertex 'cv::cv-id id)))))
+      (is (not (null (llm:load-conversation store id)))))))
+
+(test turn-store-removed-then-saved-again
+  (with-turn-graph (g)
+    (let* ((store (cv:make-turn-conversation-store g))
+           (sc (llm:make-stored-conversation :owner "ada"))
+           (id (llm:stored-conversation-id sc)))
+      (llm:record-turn sc "q1" "a1")
+      (llm:save-conversation store sc)
+      (is (eq t (llm:delete-conversation store id)))
+      (llm:record-turn sc "q2" "a2")
+      (llm:save-conversation store sc)
+      (let ((back (llm:load-conversation store id)))
+        (is (not (null back)))
+        (is (string= (llm:stored-conversation-to-json sc)
+                     (llm:stored-conversation-to-json back)))))))
+
+(test turn-store-borrows-the-graph
+  (with-turn-graph (g)
+    (let* ((other-dir (%scratch "turn-conv-other"))
+           (other (gdb:make-graph :cl-llm-turn-conversations-other
+                                  other-dir :buffer-pool-size 1000)))
+      (unwind-protect
+           (let ((gdb:*graph* other)
+                 (store (cv:make-turn-conversation-store g)))
+             (let* ((sc (llm:new-conversation store "ada"))
+                    (id (llm:stored-conversation-id sc)))
+               (is (eq other gdb:*graph*))
+               (llm:record-turn sc "q" "a")
+               (llm:save-conversation store sc)
+               (is (eq other gdb:*graph*))
+               (llm:load-conversation store id)
+               (llm:list-conversations store "ada")
+               (llm:current-conversation store "ada")
+               (llm:conversation-summaries store "ada")
+               (llm:make-conversation-current store sc)
+               (is (eq other gdb:*graph*))
+               (llm:delete-conversation store id)
+               (is (eq other gdb:*graph*))))
+        (ignore-errors (gdb:close-graph other))
+        (ignore-errors (uiop:delete-directory-tree
+                        (pathname other-dir) :validate t))))))

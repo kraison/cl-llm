@@ -265,11 +265,12 @@
   :description "Stored conversations in a caller-owned graph-db graph (#89)."
   :license "MIT"
   ;; graph-db/CORE: no web stack, as cl-llm/rag/vivace.
-  :depends-on ("cl-llm" "graph-db/core")
+  :depends-on ("cl-llm" "graph-db/core" "bordeaux-threads")
   :serial t
   :pathname "conversation-vivace/"
   :components ((:file "packages")
-               (:file "store"))
+               (:file "store")
+               (:file "turn-store"))
   :in-order-to ((test-op (test-op "cl-llm/conversation/vivace/tests"))))
 
 (defsystem "cl-llm/conversation/vivace/tests"
@@ -280,7 +281,8 @@
   :pathname "tests-conversation-vivace/"
   :components ((:file "packages")
                (:file "suite")
-               (:file "store-tests"))
+               (:file "store-tests")
+               (:file "turn-store-tests"))
   :perform (test-op (op c)
              (unless (symbol-call :fiveam :run!
                                   (find-symbol* :cl-llm-conversation-vivace

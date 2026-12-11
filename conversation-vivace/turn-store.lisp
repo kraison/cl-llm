@@ -1,0 +1,277 @@
+;;;; conversation-vivace/turn-store.lisp -- a conversation as a head and
+;;;; the parts a save appended (#103).  Parts are reached only through
+;;;; an edge from the head.  Every operation binds GRAPH-DB:*GRAPH* to
+;;;; the store's graph.  docs/conversations.md, "The graph store".
+
+(in-package #:cl-llm.conversation.vivace)
+
+(defvar *turn-store-hook* nil
+  "Tests' window on the store: called with :PART-WRITTEN and the JSON's
+length, and with :PART-READ.  Nothing else observes it.")
+
+(defmacro define-turn-conversation-store (graph-name)
+  "Declare the turn store's vertices, edge and indexes in GRAPH-NAME.
+Call before the graph is opened.  Returns GRAPH-NAME."
+  `(progn
+     (gdb:def-vertex turn-conversation-vertex ()
+       ((cv-id       :type string)
+        (cv-owner    :type string)
+        (cv-title)
+        (cv-created  :type integer)
+        (cv-updated  :type integer)
+        (cv-current  :type boolean)
+        (cv-head     :type string)
+        (cv-messages :type integer)
+        (cv-turns    :type integer))
+       ,graph-name)
+     (gdb:def-vertex turn-conversation-part ()
+       ((cp-place :type integer)
+        (cp-json  :type string))
+       ,graph-name)
+     (gdb:def-edge turn-conversation-part-edge ()
+       ()
+       ,graph-name)
+     (gdb:def-index turn-conversation-vertex cv-id ,graph-name
+       :name turn-cv-id-index)
+     (gdb:def-index turn-conversation-vertex cv-owner ,graph-name
+       :name turn-cv-owner-index)
+     ',graph-name))
+
+(defclass turn-conversation-store ()
+  ((graph :initarg :graph :reader turn-conversation-store-graph)
+   (lock :initform (bt:make-lock "cl-llm turn conversation store")
+         :reader turn-conversation-store-lock))
+  (:documentation "Stored conversations in a borrowed graph-db graph
+whose name was declared with DEFINE-TURN-CONVERSATION-STORE."))
+
+(defun make-turn-conversation-store (graph)
+  (make-instance 'turn-conversation-store :graph graph))
+
+;;; The head's counts and the object's mark.  A mark names the store
+;;; that wrote it and how much it wrote; only then may a save append.
+
+(defun %turn-mark (store messages turns)
+  (list :store store :messages messages :turns turns))
+
+(defun %turn-mark-matches-p (sc store messages turns)
+  (let ((mark (llm:stored-conversation-store-mark sc)))
+    (and (consp mark)
+         (eq (getf mark :store) store)
+         (eql (getf mark :messages) messages)
+         (eql (getf mark :turns) turns))))
+
+;;; Vertices and edges.
+
+(defun %turn-head-vertices (store owner)
+  (gdb:index-lookup (turn-conversation-store-graph store)
+                    'turn-conversation-vertex 'cv-owner
+                    (%owner-key owner)))
+
+(defun %turn-head-vertex (store id)
+  (first (gdb:index-lookup (turn-conversation-store-graph store)
+                           'turn-conversation-vertex 'cv-id id)))
+
+(defun %turn-part-edges (vertex)
+  (gdb:outgoing-edges vertex
+                      :edge-type 'turn-conversation-part-edge))
+
+(defun %turn-parts (graph vertex)
+  "VERTEX's part vertices, in place order."
+  (sort (loop for edge in (%turn-part-edges vertex)
+              for part = (gdb:lookup-vertex (gdb:to edge) :graph graph)
+              when part collect part)
+        #'< :key #'cp-place))
+
+(defun %turn-write-head (store sc vertex)
+  "Write SC's head, updating VERTEX or making one when it is NIL."
+  (let* ((graph (turn-conversation-store-graph store))
+         (c (llm:stored-conversation-conversation sc))
+         (messages (length (llm:conversation-messages c)))
+         (turns (length (llm:stored-conversation-turns sc))))
+    (flet ((fill-head (head)
+             (setf (cv-id head) (llm:stored-conversation-id sc)
+                   (cv-owner head)
+                   (%owner-key (llm:stored-conversation-owner sc))
+                   (cv-title head) (llm:stored-conversation-title sc)
+                   (cv-created head)
+                   (llm:stored-conversation-created sc)
+                   (cv-updated head)
+                   (llm:stored-conversation-updated sc)
+                   (cv-current head)
+                   (and (llm:stored-conversation-current-p sc) t)
+                   (cv-head head)
+                   (llm:stored-conversation-head-json sc)
+                   (cv-messages head) messages
+                   (cv-turns head) turns)
+             head))
+      (if vertex
+          (let ((copy (fill-head (gdb:copy vertex))))
+            (gdb:save copy)
+            copy)
+          (fill-head (make-turn-conversation-vertex :graph graph))))))
+
+(defun %turn-write-part (store sc vertex place messages-from turns-from)
+  "Write one part beyond MESSAGES-FROM and TURNS-FROM, edged from VERTEX."
+  (let* ((graph (turn-conversation-store-graph store))
+         (json (llm:stored-conversation-part-json
+                sc :messages-from messages-from :turns-from turns-from))
+         (part (make-turn-conversation-part
+                :cp-place place :cp-json json :graph graph)))
+    (make-turn-conversation-part-edge :from vertex :to part :graph graph)
+    (when *turn-store-hook*
+      (funcall *turn-store-hook* :part-written (length json)))
+    part))
+
+(defun %turn-remove-parts (graph vertex)
+  "Soft-delete VERTEX's part edges and part vertices."
+  (dolist (edge (%turn-part-edges vertex))
+    (let ((part (gdb:lookup-vertex (gdb:to edge) :graph graph)))
+      (gdb:mark-deleted edge)
+      (when part
+        (gdb:mark-deleted part)))))
+
+(defun %turn-set-current (vertex want)
+  "Set VERTEX's current flag, and the same key in its head JSON."
+  (let* ((copy (gdb:copy vertex))
+         (head (cl-llm.json:parse (cv-head vertex))))
+    (setf (gethash "current" head) (and want t)
+          (cv-current copy) (and want t)
+          (cv-head copy) (cl-llm.json:to-json head))
+    (gdb:save copy)))
+
+;;; Saving under the store's lock.
+
+(defun %turn-save-under-lock (store sc)
+  (let* ((graph (turn-conversation-store-graph store))
+         (gdb:*graph* graph)
+         (c (llm:stored-conversation-conversation sc))
+         (messages (length (llm:conversation-messages c)))
+         (turns (length (llm:stored-conversation-turns sc)))
+         (id (llm:stored-conversation-id sc))
+         (vertex (%turn-head-vertex store id)))
+    (gdb:with-transaction (:graph graph)
+      (cond
+        ((null vertex)
+         (let ((head (%turn-write-head store sc nil)))
+           (when (or (plusp messages) (plusp turns))
+             (%turn-write-part store sc head 0 0 0))))
+        ((and (%turn-mark-matches-p sc store
+                                    (cv-messages vertex)
+                                    (cv-turns vertex))
+              (>= messages (cv-messages vertex))
+              (>= turns (cv-turns vertex)))
+         (let ((saved-messages (cv-messages vertex))
+               (saved-turns (cv-turns vertex)))
+           (%turn-write-head store sc vertex)
+           (when (or (> messages saved-messages)
+                     (> turns saved-turns))
+             (%turn-write-part store sc vertex
+                               (length (%turn-part-edges vertex))
+                               saved-messages saved-turns))))
+        (t
+         (%turn-remove-parts graph vertex)
+         (let ((head (%turn-write-head store sc vertex)))
+           (when (or (plusp messages) (plusp turns))
+             (%turn-write-part store sc head 0 0 0))))))
+    (setf (llm:stored-conversation-store-mark sc)
+          (%turn-mark store messages turns))
+    sc))
+
+(defmethod llm:save-conversation ((store turn-conversation-store) sc)
+  (bt:with-lock-held ((turn-conversation-store-lock store))
+    (%turn-save-under-lock store sc)))
+
+;;; Reading.
+
+(defun %turn-load-vertex (store vertex)
+  "Load VERTEX's conversation whole, in part order, and set its mark."
+  (let* ((graph (turn-conversation-store-graph store))
+         (gdb:*graph* graph)
+         (parts (%turn-parts graph vertex))
+         (jsons (mapcar (lambda (part)
+                          (when *turn-store-hook*
+                            (funcall *turn-store-hook* :part-read))
+                          (cp-json part))
+                        parts))
+         (sc (llm:stored-conversation-from-head-and-parts
+              (cv-head vertex) jsons)))
+    (setf (llm:stored-conversation-store-mark sc)
+          (%turn-mark store (cv-messages vertex) (cv-turns vertex)))
+    sc))
+
+(defmethod llm:load-conversation ((store turn-conversation-store) id
+                                  &key owner)
+  (let* ((graph (turn-conversation-store-graph store))
+         (gdb:*graph* graph)
+         (vertex (and (stringp id) (%turn-head-vertex store id))))
+    (when vertex
+      (let ((sc (%turn-load-vertex store vertex)))
+        (when (or (null owner)
+                  (equal owner (llm:stored-conversation-owner sc)))
+          sc)))))
+
+(defmethod llm:conversation-summaries ((store turn-conversation-store)
+                                       owner)
+  (let* ((graph (turn-conversation-store-graph store))
+         (gdb:*graph* graph))
+    (sort (loop for vertex in (%turn-head-vertices store owner)
+                collect (llm:make-conversation-summary
+                         :id (cv-id vertex)
+                         :title (cv-title vertex)
+                         :created (cv-created vertex)
+                         :updated (cv-updated vertex)
+                         :current-p (and (cv-current vertex) t)
+                         :turns (cv-turns vertex)))
+          #'llm::%summary-before-p)))
+
+(defmethod llm:current-conversation ((store turn-conversation-store) owner)
+  (let* ((graph (turn-conversation-store-graph store))
+         (gdb:*graph* graph)
+         (vertex (find-if (lambda (v) (cv-current v))
+                          (%turn-head-vertices store owner))))
+    (when vertex
+      (%turn-load-vertex store vertex))))
+
+(defmethod llm:make-conversation-current ((store turn-conversation-store) sc)
+  (let* ((graph (turn-conversation-store-graph store))
+         (gdb:*graph* graph)
+         (id (llm:stored-conversation-id sc))
+         (owner (%owner-key (llm:stored-conversation-owner sc))))
+    (bt:with-lock-held ((turn-conversation-store-lock store))
+      (gdb:with-transaction (:graph graph)
+        (dolist (vertex (%turn-head-vertices store owner))
+          (let ((want (string= id (cv-id vertex))))
+            (unless (eq want (and (cv-current vertex) t))
+              (%turn-set-current vertex want)))))
+      (setf (llm:stored-conversation-current-p sc) t)
+      (%turn-save-under-lock store sc)
+      sc)))
+
+(defmethod llm:list-conversations ((store turn-conversation-store) owner)
+  "Loads each of OWNER's conversations whole: correct, and the slow way.
+Prefer CONVERSATION-SUMMARIES."
+  (let* ((graph (turn-conversation-store-graph store))
+         (gdb:*graph* graph))
+    (sort (loop for vertex in (%turn-head-vertices store owner)
+                for sc = (handler-case
+                             (%turn-load-vertex store vertex)
+                           (error (e)
+                             (warn "skipping unreadable conversation ~a: ~a"
+                                   (cv-id vertex) e)
+                             nil))
+                when sc collect sc)
+          #'> :key #'llm:stored-conversation-updated)))
+
+(defmethod llm:delete-conversation ((store turn-conversation-store) id
+                                    &key owner)
+  (let* ((graph (turn-conversation-store-graph store))
+         (gdb:*graph* graph))
+    (bt:with-lock-held ((turn-conversation-store-lock store))
+      (let ((vertex (and (stringp id) (%turn-head-vertex store id))))
+        (when (and vertex
+                   (or (null owner)
+                       (equal (%owner-key owner) (cv-owner vertex))))
+          (gdb:with-transaction (:graph graph)
+            (%turn-remove-parts graph vertex)
+            (gdb:mark-deleted vertex))
+          t)))))
