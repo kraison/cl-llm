@@ -50,13 +50,13 @@ model and parameters come back on every exit."
         (run-error run) condition))
 
 (defun %on-start (run on-start)
-  "Call ON-START with the admitted RUN; true when the run goes on.  A
-condition it signals ends the run with :error."
+  "Call ON-START with the admitted RUN; true when the run goes on.  An
+error of its ends the run with :error."
   (if (null on-start)
       t
       (handler-case
           (progn (funcall on-start run) t)
-        (condition (e) (%fail run e) nil))))
+        (error (e) (%fail run e) nil))))
 
 (defun %execute (run persona input conversation offered)
   "Run PERSONA on INPUT, recording onto RUN.  Never signals."
@@ -96,9 +96,9 @@ LLM:TOOLs the caller offers; the persona's names choose among them.
 STOP-WHEN, a function of no arguments, is asked before each request
 and tool body and while waiting for a slot; true stops the run with
 :stopped.  ON-START, a function of one argument, is called with the
-admitted RUN before its first request; a condition it signals stops
-the run with :error.  Every failure is a returned run; only an
-uncanonical PRODUCER signals."
+admitted RUN before its first request; an error of its stops the
+run with :error, as an error of STOP-WHEN's does.  Every failure is a
+returned run; only an uncanonical PRODUCER signals."
   (let* ((id (make-run-id))
          (run (make-instance 'run
                              :id id :persona-name (persona-name persona)
@@ -111,7 +111,10 @@ uncanonical PRODUCER signals."
          (*deadline* (and (persona-max-seconds persona)
                           (+ start (persona-max-seconds persona))))
          (*stop-when* stop-when)
-         (admission (%admit persona)))
+         ;; STOP-WHEN is asked while a run waits: its error is the
+         ;; run's, as anywhere else.
+         (admission (handler-case (%admit persona)
+                      (error (e) (%fail run e) :error))))
     (if (eq admission :ok)
         (unwind-protect
              (when (%on-start run on-start)

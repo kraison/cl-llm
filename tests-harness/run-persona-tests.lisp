@@ -381,3 +381,28 @@ Second value: a function returning how many requests it has had."
       (is (eq :error (harness:run-stop-reason r)))
       (is (eq failure (harness:run-error r)))
       (is (= 0 (funcall calls)) "asked the model"))))
+
+(test on-start-that-warns-goes-on
+  ;; Only an error of ON-START's ends the run.
+  (multiple-value-bind (provider calls) (scripted (text-response "ok"))
+    (let ((r (handler-bind ((warning #'muffle-warning))
+               (harness:run-persona
+                (harness:make-persona :name "t-on-start-warn"
+                                      :provider provider)
+                "x"
+                :on-start (lambda (run)
+                            (declare (ignore run))
+                            (warn "only a warning"))))))
+      (is (eq :end-turn (harness:run-stop-reason r)))
+      (is (= 1 (funcall calls))))))
+
+(test stop-when-that-fails-is-a-returned-run
+  (multiple-value-bind (provider calls) (scripted (text-response "never"))
+    (let ((r (harness:run-persona
+              (harness:make-persona :name "t-stop-fail"
+                                    :provider provider)
+              "x"
+              :stop-when (lambda () (error "stop-when failed")))))
+      (is (eq :error (harness:run-stop-reason r)))
+      (is (typep (harness:run-error r) 'error))
+      (is (= 0 (funcall calls))))))

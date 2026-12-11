@@ -226,3 +226,39 @@
              (is (eql 0 (waiting-count "t-stop-queue")))))
       (bt:release-lock lock)
       (when thread (bt:join-thread thread)))))
+
+(test a-waiting-run-whose-stop-when-fails-is-a-returned-run
+  (harness:reset-persona-state)
+  (let* ((lock (bt:make-lock "t-stop-queue-fail"))
+         (entered (bt:make-semaphore))
+         (holder (harness:make-persona
+                  :name "t-stop-queue-fail" :max-queued 1
+                  :provider (llm:make-mock-provider
+                             :responder (lambda (c)
+                                          (declare (ignore c))
+                                          (bt:signal-semaphore entered)
+                                          (bt:with-lock-held (lock)
+                                            (text-response "held"))))))
+         (queued (harness:make-persona
+                  :name "t-stop-queue-fail" :max-queued 1
+                  :provider (scripted (text-response "never"))))
+         (thread nil))
+    (bt:acquire-lock lock)
+    (unwind-protect
+         (progn
+           (setf thread
+                 (bt:make-thread
+                  (lambda () (harness:run-persona holder "first"))))
+           (is (bt:wait-on-semaphore entered :timeout 10))
+           (let ((r (harness:run-persona
+                     queued "second"
+                     :stop-when (lambda () (error "stop-when failed")))))
+             (is (eq :error (harness:run-stop-reason r)))
+             (is (typep (harness:run-error r) 'error))
+             (is (eql 0 (waiting-count "t-stop-queue-fail")))))
+      (bt:release-lock lock)
+      (when thread (bt:join-thread thread)))
+    ;; The slot was never taken by the failed run: a third is admitted.
+    (is (eq :end-turn
+            (harness:run-stop-reason
+             (harness:run-persona queued "third"))))))
