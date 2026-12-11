@@ -246,9 +246,12 @@
       (when second (bt:join-thread second)))))
 
 (test a-waiting-run-whose-stop-when-fails-is-a-returned-run
+  ;; In a thread of its own, as above: a run whose STOP-WHEN is never
+  ;; asked while it waits fails here and hangs nothing.
   (harness:reset-persona-state)
   (let* ((lock (bt:make-lock "t-stop-queue-fail"))
          (entered (bt:make-semaphore))
+         (done (bt:make-semaphore))
          (holder (harness:make-persona
                   :name "t-stop-queue-fail" :max-queued 1
                   :provider (llm:make-mock-provider
@@ -260,22 +263,35 @@
          (queued (harness:make-persona
                   :name "t-stop-queue-fail" :max-queued 1
                   :provider (scripted (text-response "never"))))
-         (thread nil))
+         (result nil)
+         (first nil)
+         (second nil))
     (bt:acquire-lock lock)
     (unwind-protect
          (progn
-           (setf thread
+           (setf first
                  (bt:make-thread
                   (lambda () (harness:run-persona holder "first"))))
            (is (bt:wait-on-semaphore entered :timeout 10))
-           (let ((r (harness:run-persona
-                     queued "second"
-                     :stop-when (lambda () (error "stop-when failed")))))
-             (is (eq :error (harness:run-stop-reason r)))
-             (is (typep (harness:run-error r) 'error))
-             (is (eql 0 (waiting-count "t-stop-queue-fail")))))
+           (setf second
+                 (bt:make-thread
+                  (lambda ()
+                    (setf result
+                          (ignore-errors
+                           (harness:run-persona
+                            queued "second"
+                            :stop-when
+                            (lambda () (error "stop-when failed")))))
+                    (bt:signal-semaphore done))))
+           (is (bt:wait-on-semaphore done :timeout 5)
+               "the waiting run did not return")
+           (is (and result
+                    (eq :error (harness:run-stop-reason result))))
+           (is (and result (typep (harness:run-error result) 'error)))
+           (is (eql 0 (waiting-count "t-stop-queue-fail"))))
       (bt:release-lock lock)
-      (when thread (bt:join-thread thread)))
+      (when first (bt:join-thread first))
+      (when second (bt:join-thread second)))
     ;; The slot was never taken by the failed run: a third is admitted.
     (is (eq :end-turn
             (harness:run-stop-reason
