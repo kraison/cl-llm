@@ -529,3 +529,39 @@
       (is (= 2 (length (llm:conversation-messages
                         (llm:stored-conversation-conversation loaded)))))
       (is (null (llm:load-conversation store id))))))
+
+(test turn-store-what-is-no-id
+  (with-turn-graph (g)
+    (let ((store (cv:make-turn-conversation-store g)))
+      (llm:new-conversation store "ada")
+      (is (null (llm:load-conversation store 42)))
+      (is (null (llm:load-conversation store nil)))
+      (is (null (llm:delete-conversation store 42)))
+      (is (null (llm:delete-conversation store nil)))
+      (is (= 1 (length (llm:conversation-summaries store "ada")))))))
+
+(test turn-store-list-skips-an-unreadable-conversation
+  ;; A head whose JSON no longer parses is skipped with a warning;
+  ;; the owner's other conversations are listed.
+  (with-turn-graph (g)
+    (let* ((store (cv:make-turn-conversation-store g))
+           (bad (llm:new-conversation store "ada" :title "bad"))
+           (good (llm:new-conversation store "ada" :title "good"))
+           (gdb:*graph* g)
+           (warned 0))
+      (declare (ignorable good))
+      (gdb:with-transaction (:graph g)
+        (let ((copy (gdb:copy
+                     (first (gdb:index-lookup
+                             g 'cv::turn-conversation-vertex 'cv::cv-id
+                             (llm:stored-conversation-id bad))))))
+          (setf (cv::cv-head copy) "{not json")
+          (gdb:save copy)))
+      (let ((listed (handler-bind ((warning
+                                     (lambda (w)
+                                       (incf warned)
+                                       (muffle-warning w))))
+                      (llm:list-conversations store "ada"))))
+        (is (equal '("good")
+                   (mapcar #'llm:stored-conversation-title listed)))
+        (is (= 1 warned))))))

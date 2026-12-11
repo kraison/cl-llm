@@ -236,3 +236,30 @@
     (let ((back (llm:stored-conversation-from-json
                  (llm:stored-conversation-to-json sc))))
       (is (null (llm:stored-conversation-store-mark back))))))
+
+;;; What is refused, read whole or from a head and parts (#103).
+
+(test from-json-refuses-what-is-no-conversation
+  ;; JSON that is not an object; a turn that is not an object.
+  (signals c:llm-parse-error
+    (llm:stored-conversation-from-json "[1]"))
+  (signals c:llm-parse-error
+    (llm:stored-conversation-from-json
+     "{\"id\":\"c-1\",\"messages\":[],\"turns\":[7]}")))
+
+(test from-head-and-parts-refuses-what-is-not-json
+  (let* ((sc (llm:make-stored-conversation :owner "ada"))
+         (head (llm:stored-conversation-head-json sc))
+         (part (llm:stored-conversation-part-json sc)))
+    (signals c:llm-parse-error
+      (llm:stored-conversation-from-head-and-parts "{not json" '()))
+    (signals c:llm-parse-error
+      (llm:stored-conversation-from-head-and-parts "[1]" '()))
+    (signals c:llm-parse-error
+      (llm:stored-conversation-from-head-and-parts head
+                                                   (list "{not json")))
+    (signals c:llm-parse-error
+      (llm:stored-conversation-from-head-and-parts head (list "[1]")))
+    (is (typep (llm:stored-conversation-from-head-and-parts
+                head (list part))
+               'llm:stored-conversation))))

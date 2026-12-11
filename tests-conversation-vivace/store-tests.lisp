@@ -140,3 +140,11 @@
                (is (null (llm:list-conversations store2 "ada")))
                (is (not (null (llm:load-conversation store2 bob-id)))))
           (gdb:close-graph reopened))))))
+
+(test graph-store-delete-of-what-is-no-id
+  (with-graph (g)
+    (let ((store (cv:make-graph-conversation-store g)))
+      (llm:new-conversation store "ada")
+      (is (null (llm:delete-conversation store 42)))
+      (is (null (llm:delete-conversation store nil)))
+      (is (= 1 (length (llm:list-conversations store "ada")))))))
