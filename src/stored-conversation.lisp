@@ -24,7 +24,10 @@
           :documentation "One annotation (an EQUAL hash-table) per turn,
 oldest first.")
    (current-p :initarg :current-p :initform nil
-              :accessor stored-conversation-current-p))
+              :accessor stored-conversation-current-p)
+   (store-mark :initform nil :accessor stored-conversation-store-mark
+               :documentation "A store's own note of what it has saved of
+this object; never written to JSON."))
   (:documentation "A conversation with what a store needs to keep it."))
 
 (defmethod print-object ((sc stored-conversation) stream)
@@ -124,25 +127,48 @@ conversation, and ANNOTATION to its turns.  Returns SC."
                      (if (listp value) (coerce value 'vector) value)))
     h))
 
+(defun %stored-conversation-head-object (sc)
+  "SC's JSON keys other than MESSAGES and TURNS."
+  (let ((c (stored-conversation-conversation sc)))
+    (%object "version" 1
+             "id" (stored-conversation-id sc)
+             "owner" (stored-conversation-owner sc)
+             "title" (stored-conversation-title sc)
+             "created" (stored-conversation-created sc)
+             "updated" (stored-conversation-updated sc)
+             "current" (if (stored-conversation-current-p sc) t :false)
+             "system" (conversation-system c)
+             "model" (conversation-model c)
+             "parameters" (%parameters->json (conversation-parameters c))
+             "summary" (stored-conversation-summary sc)
+             "summarized" (stored-conversation-summarized sc))))
+
 (defun stored-conversation-to-json (sc)
   "SC as a JSON string (docs/conversations.md, \"The JSON\")."
-  (let ((c (stored-conversation-conversation sc)))
-    (json:to-json
-     (%object "version" 1
-              "id" (stored-conversation-id sc)
-              "owner" (stored-conversation-owner sc)
-              "title" (stored-conversation-title sc)
-              "created" (stored-conversation-created sc)
-              "updated" (stored-conversation-updated sc)
-              "current" (if (stored-conversation-current-p sc) t :false)
-              "system" (conversation-system c)
-              "model" (conversation-model c)
-              "parameters" (%parameters->json (conversation-parameters c))
-              "summary" (stored-conversation-summary sc)
-              "summarized" (stored-conversation-summarized sc)
-              "messages" (map 'vector #'%message->json
-                              (conversation-messages c))
-              "turns" (coerce (stored-conversation-turns sc) 'vector)))))
+  (let* ((c (stored-conversation-conversation sc))
+         (object (%stored-conversation-head-object sc)))
+    (setf (gethash "messages" object)
+          (map 'vector #'%message->json (conversation-messages c))
+          (gethash "turns" object)
+          (coerce (stored-conversation-turns sc) 'vector))
+    (json:to-json object)))
+
+(defun stored-conversation-head-json (sc)
+  "SC's JSON without MESSAGES and TURNS: what does not change per save."
+  (json:to-json (%stored-conversation-head-object sc)))
+
+(defun stored-conversation-part-json (sc &key (messages-from 0)
+                                            (turns-from 0))
+  "SC's messages from MESSAGES-FROM and turns from TURNS-FROM on, as JSON."
+  (json:to-json
+   (%object "messages"
+            (map 'vector #'%message->json
+                 (nthcdr messages-from
+                         (conversation-messages
+                          (stored-conversation-conversation sc))))
+            "turns"
+            (coerce (nthcdr turns-from (stored-conversation-turns sc))
+                    'vector))))
 
 (defun %bad-json (control &rest args)
   (error 'c:llm-parse-error
@@ -196,33 +222,68 @@ null; anything else signals LLM-PARSE-ERROR naming KEY."
                                (coerce value 'list)
                                value))))
 
+(defun %conversation-object-id (object)
+  "OBJECT's canonical conversation id; anything else is a parse error."
+  (let ((id (and (hash-table-p object) (json:jget object "id"))))
+    (unless (%canonical-id-p id)
+      (%bad-json "stored conversation id ~s is not [a-z0-9-]+" id))
+    id))
+
+(defun %object-messages-and-turns (object)
+  "OBJECT's MESSAGES and TURNS, parsed."
+  (values (map 'list #'%json->message
+               (%typed object "messages" #'%array-p "an array" #()))
+          (coerce (%typed object "turns" #'%array-p "an array" #())
+                  'list)))
+
+(defun %stored-conversation-from-object (object messages turns)
+  "Build a STORED-CONVERSATION from OBJECT's metadata and parsed parts."
+  (let ((id (%conversation-object-id object)))
+    (flet ((str (key) (%typed object key #'stringp "a string or null"))
+           (count* (key) (%typed object key #'%count-p "a count" 0)))
+      (unless (every #'hash-table-p turns)
+        (%bad-json "every turn annotation must be an object"))
+      (make-instance
+       'stored-conversation
+       :id id :owner (str "owner") :title (str "title")
+       :created (count* "created") :updated (count* "updated")
+       :current-p (and (gethash "current" object) t)
+       :summary (str "summary") :summarized (count* "summarized")
+       :turns turns
+       :conversation (make-conversation
+                      :system (str "system") :model (str "model")
+                      :parameters (%json->parameters
+                                   (%typed object "parameters"
+                                           #'hash-table-p "an object"))
+                      :messages messages)))))
+
 (defun stored-conversation-from-json (string)
   "The STORED-CONVERSATION STRING encodes.  Unknown keys are ignored and
 missing optional ones default; a non-canonical id, or a malformed
 message, signals LLM-PARSE-ERROR."
-  (let* ((object (handler-case (json:parse string)
-                   (error (e) (%bad-json "not JSON: ~a" e))))
-         (id (and (hash-table-p object) (json:jget object "id"))))
-    (unless (%canonical-id-p id)
-      (%bad-json "stored conversation id ~s is not [a-z0-9-]+" id))
-    (flet ((str (key) (%typed object key #'stringp "a string or null"))
-           (count* (key) (%typed object key #'%count-p "a count" 0)))
-      (let ((turns (coerce (%typed object "turns" #'%array-p "an array" #())
-                           'list)))
-        (unless (every #'hash-table-p turns)
-          (%bad-json "every turn annotation must be an object"))
-        (make-instance
-         'stored-conversation
-         :id id :owner (str "owner") :title (str "title")
-         :created (count* "created") :updated (count* "updated")
-         :current-p (and (gethash "current" object) t)
-         :summary (str "summary") :summarized (count* "summarized")
-         :turns turns
-         :conversation (make-conversation
-                        :system (str "system") :model (str "model")
-                        :parameters (%json->parameters
-                                     (%typed object "parameters"
-                                             #'hash-table-p "an object"))
-                        :messages (map 'list #'%json->message
-                                       (%typed object "messages" #'%array-p
-                                               "an array" #()))))))))
+  (let ((object (handler-case (json:parse string)
+                  (error (e) (%bad-json "not JSON: ~a" e)))))
+    (%conversation-object-id object)
+    (multiple-value-bind (messages turns)
+        (%object-messages-and-turns object)
+      (%stored-conversation-from-object object messages turns))))
+
+(defun stored-conversation-from-head-and-parts (head parts)
+  "A STORED-CONVERSATION from HEAD and PARTS, a list of strings oldest
+first.  HEAD carries the metadata; each part its messages and turns.
+Refusals are those of STORED-CONVERSATION-FROM-JSON."
+  (let* ((head-object (handler-case (json:parse head)
+                        (error (e) (%bad-json "not JSON: ~a" e))))
+         (messages '())
+         (turns '()))
+    (%conversation-object-id head-object)
+    (dolist (part parts)
+      (let ((object (handler-case (json:parse part)
+                      (error (e) (%bad-json "not JSON: ~a" e)))))
+        (unless (hash-table-p object)
+          (%bad-json "a conversation part must be an object"))
+        (multiple-value-bind (part-messages part-turns)
+            (%object-messages-and-turns object)
+          (setf messages (append messages part-messages)
+                turns (append turns part-turns)))))
+    (%stored-conversation-from-object head-object messages turns)))

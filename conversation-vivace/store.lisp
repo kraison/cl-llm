@@ -86,3 +86,19 @@ whose name was declared with DEFINE-CONVERSATION-STORE."))
                              nil))
                 when sc collect sc)
           #'> :key #'llm:stored-conversation-updated)))
+
+(defmethod llm:delete-conversation ((store graph-conversation-store) id
+                                    &key owner)
+  (let* ((graph (graph-conversation-store-graph store))
+         (gdb:*graph* graph)
+         (vertex (and (llm::%canonical-id-p id)
+                      (first (%vertices graph 'cv-id id)))))
+    (when (and vertex
+               (or (null owner)
+                   (equal owner
+                          (llm:stored-conversation-owner
+                           (llm:stored-conversation-from-json
+                            (cv-json vertex))))))
+      (gdb:with-transaction (:graph graph)
+        (gdb:mark-deleted vertex))
+      t)))

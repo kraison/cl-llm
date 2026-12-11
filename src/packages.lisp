@@ -119,11 +119,19 @@
    #:stored-conversation-updated #:stored-conversation-conversation
    #:stored-conversation-summary #:stored-conversation-summarized
    #:stored-conversation-turns #:stored-conversation-current-p
+   #:stored-conversation-store-mark
    #:stored-conversation-to-json #:stored-conversation-from-json
+   #:stored-conversation-head-json #:stored-conversation-part-json
+   #:stored-conversation-from-head-and-parts
    #:record-turn
    ;; the conversation store protocol (#89)
    #:new-conversation #:load-conversation #:save-conversation
    #:list-conversations #:current-conversation #:make-conversation-current
+   #:conversation-summaries #:delete-conversation
+   #:conversation-summary #:make-conversation-summary
+   #:conversation-summary-id #:conversation-summary-title
+   #:conversation-summary-created #:conversation-summary-updated
+   #:conversation-summary-current-p #:conversation-summary-turns
    #:file-conversation-store #:make-file-conversation-store
    ;; compaction (#89)
    #:*chars-per-token* #:estimate-tokens #:compact-conversation
