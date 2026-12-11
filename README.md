@@ -510,6 +510,59 @@ streaming, skipped unless the base URL is set. With
 network call is attempted and no key is required, so contributors without
 credentials are never blocked.
 
+### Coverage
+
+Before handing over a change, read its coverage: which of the lines it
+changed no test ran, and which branches went one way only (#102).
+`tests/coverage.sh` runs the offline suites under SBCL's sb-cover, in
+three images: `ci` (the ten suites CI runs), `eval` (`cl-llm/eval`
+and `cl-llm/rag/eval`) and `vivace` (`cl-llm/rag/vivace`, alone, so
+its buffer pool is the first graph's). Name the dependency trees as
+CI does (`docs/ci.md`); the script puts this checkout first and
+switches Quicklisp's `local-projects` off:
+
+```sh
+CL_LLM_ASDF_REGISTRY=<engine>:<cl-temporal-extent>:<cl-mcp>:<opsis> \
+  tests/coverage.sh [ci|eval|vivace]...
+tests/coverage-report.py summary DIR
+tests/coverage-report.py changed DIR BASE [--forms]
+```
+
+On a 30-core Linux server the three took 6 minutes, 8 the first
+time, when the dependencies are compiled into the cache. Reports go
+to `$COVER_DIR` (default `${TMPDIR:-/tmp}/cl-llm-coverage`), one
+directory a group, each with `cover-index.html` at its top. `summary`
+prints each group's table, worst branch coverage first. `changed`
+lists, on the lines this branch changed in the library's source
+directories since it left BASE, the forms no suite ran and the
+branches taken one way only, reading the three reports together. Each
+line it lists gets a test, or a reason in the handoff. A branch mark's
+text is the part of its form no inner mark covers, so it may be a
+comment or a piece of a string: read the form around it. Two runs can
+differ where a test's timing picks the path: two runs on 2026-12-11
+differed only in one sort's tie-break (#105). This repository's
+systems are compiled afresh in every run, into a FASL cache of their
+own (`$COVER_CACHE`, default `~/.cache/cl-llm-coverage`). CI
+publishes the report nightly (`docs/ci.md`, "Coverage").
+
+What it cannot see:
+
+- **A path that has no code.** For a fix, list every way into the
+  behaviour (each provider, store, strategy and tool) and test each.
+- **The live suites**, which need real endpoints.
+- **Code run in a child process:** the MCP suite's solo-server tests
+  run the server in a child SBCL, which is not measured.
+- **Some marks are not read.** sb-cover marks some forms not run
+  whether or not a test used them: a top-level form that ran when its
+  file loaded (`defvar`, `pushnew`, `in-package`); a defining form
+  (`defclass`, `defgeneric`, `defstruct`, `define-condition`,
+  `deftype`, `defmacro`); and a parameter's binding spec or constant
+  default, `(key :error)`. `changed` does not list those. It still
+  lists a `defun` or `defmethod` no test called, and a default that
+  calls a function when every call passed its argument. A macro, a
+  slot's initform or a constant default is tested through the code
+  that uses it.
+
 ## Status and limitations
 
 Under development. Currently **not** implemented:
