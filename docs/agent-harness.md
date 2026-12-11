@@ -149,7 +149,8 @@ answers for every run of that persona on that host.
 ## Running a persona
 
 ```lisp
-(harness:run-persona persona input &key conversation producer tools)
+(harness:run-persona persona input
+                     &key conversation producer tools stop-when on-start)
 ;; => a RUN
 ```
 
@@ -164,6 +165,19 @@ answers for every run of that persona on that host.
   prompt, provider, model and parameters apply, and the conversation's
   own come back afterwards. Without one, the run gets a fresh conversation.
 - `producer` names the principal (above).
+- `stop-when` is a function of no arguments by which the caller asks
+  the run to stop (#104). The guards call it wherever they check the
+  deadline: before each model request, before each tool body, and
+  about once a second while the run waits for its persona's slot. A
+  true answer stops the run with `:stopped`. It is called in the
+  run's thread, sometimes with the persona's lock held: it must
+  answer at once and call nothing of the harness. Reading a flag
+  another thread sets is what it is for.
+- `on-start` is a function of one argument, called with the run after
+  it is admitted and before its first request, in the run's thread.
+  A resident process uses it to list what is running: the run's
+  turns and tokens can be read while it runs. An error of
+  `on-start`'s, or of `stop-when`'s, stops the run with `:error`.
 
 Every failure is a returned run with a stop reason, never a signalled
 condition: a resident process handles a run, it does not unwind from
@@ -177,6 +191,7 @@ error that signals `persona-error` before anything runs.
 | `:end-turn`, `:max-tokens`, `:stop` | the model's own |
 | `:max-turns` | the model still asked for tools after `:max-turns` requests |
 | `:deadline` | `:max-seconds` passed |
+| `:stopped` | the caller's `stop-when` said so |
 | `:token-budget` | the run's tokens reached `:max-run-tokens` |
 | `:busy` | the persona's concurrency limit and queue were full |
 | `:daily-budget` | the persona's day's runs or tokens are spent |
@@ -206,6 +221,12 @@ and the call is recorded.
   a few seconds (#95).
 - **The token budget is checked before a request,** so the request
   that crosses it completes and is counted.
+- **A stop is seen at the next check.** A request to the model that is
+  under way runs to its answer or its timeout, and a tool body to its
+  end; then the run stops, its conversation rolled back, its slot
+  released, and its tokens so far counted against the day. A caller
+  that must answer its own user at once does so when it asks for the
+  stop, and discards the run when it returns.
 
 ## Per-persona limits
 
