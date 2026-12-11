@@ -221,6 +221,8 @@ and the call is recorded.
   a few seconds (#95).
 - **The token budget is checked before a request,** so the request
   that crosses it completes and is counted.
+- **A stop asked for wins over a deadline due** at the same check:
+  the run's reason is `:stopped`.
 - **A stop is seen at the next check.** A request to the model that is
   under way runs to its answer or its timeout, and a tool body to its
   end; then the run stops, its conversation rolled back, its slot

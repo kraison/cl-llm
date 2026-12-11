@@ -78,9 +78,10 @@ operators; never while that persona has runs in flight."
                (incf (persona-state-waiting state))
                (unwind-protect
                     (loop
+                      ;; A stop asked for wins over a deadline due.
+                      (when (%stop-requested-p) (return :stopped))
                       (let ((left (time-left)))
                         (when (and left (<= left 0)) (return :deadline)))
-                      (when (%stop-requested-p) (return :stopped))
                       ;; A slice of at most a second, so STOP-WHEN is
                       ;; asked again while the slot stays taken (#104).
                       (let ((left (time-left)))

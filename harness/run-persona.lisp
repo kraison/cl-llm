@@ -78,7 +78,9 @@ error of its ends the run with :error."
                    (run-stop-reason run)
                    (llm:response-stop-reason response))))))
     (run-stop (stop)
-      (setf (run-stop-reason run) (run-stop-reason-of stop)))
+      (if (run-stop-error-of stop)
+          (%fail run (run-stop-error-of stop))
+          (setf (run-stop-reason run) (run-stop-reason-of stop))))
     (llm:llm-tool-error (e)
       ;; Core's give-up after MAX-TOOL-TURNS names no tool.
       (if (and (null (llm:llm-error-tool-name e))

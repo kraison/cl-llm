@@ -406,3 +406,34 @@ Second value: a function returning how many requests it has had."
       (is (eq :error (harness:run-stop-reason r)))
       (is (typep (harness:run-error r) 'error))
       (is (= 0 (funcall calls))))))
+
+(test stop-when-that-fails-before-a-tool-body
+  ;; Core's tool handler turns an error into a tool result: an error
+  ;; of STOP-WHEN's there must still be the run's.
+  (multiple-value-bind (provider calls)
+      (scripted (tool-response "tool-echo" "{\"text\":\"hi\"}")
+                (text-response "done"))
+    (let* ((asked 0)
+           (r (harness:run-persona
+               (harness:make-persona :name "t-stop-fail-tool"
+                                     :tools (list (echo-tool))
+                                     :provider provider)
+               "x"
+               :stop-when (lambda ()
+                            (when (= 2 (incf asked))
+                              (error "stop-when failed"))
+                            nil))))
+      (is (eq :error (harness:run-stop-reason r)))
+      (is (typep (harness:run-error r) 'error))
+      (is (= 1 (funcall calls)))
+      (is (null (harness:run-tool-calls r)) "the tool body ran"))))
+
+(test a-stop-wins-over-a-deadline-due-at-the-same-check
+  (multiple-value-bind (provider calls) (scripted (text-response "never"))
+    (let ((r (let ((harness:*clock* (stepping-clock 10)))
+               (harness:run-persona
+                (harness:make-persona :name "t-stop-and-deadline"
+                                      :max-seconds 1 :provider provider)
+                "x" :stop-when (lambda () t)))))
+      (is (eq :stopped (harness:run-stop-reason r)))
+      (is (= 0 (funcall calls))))))

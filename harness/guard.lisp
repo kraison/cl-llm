@@ -7,7 +7,9 @@
 (in-package #:cl-llm.harness)
 
 (define-condition run-stop (condition)
-  ((reason :initarg :reason :reader run-stop-reason-of))
+  ((reason :initarg :reason :reader run-stop-reason-of)
+   (error :initarg :error :initform nil :reader run-stop-error-of
+          :documentation "With the reason :ERROR, the error."))
   (:documentation "A guard stopping the run.  Not an ERROR, so core's
 tool handlers, which catch errors, let it through to RUN-PERSONA."))
 
@@ -25,8 +27,8 @@ The guards ask it wherever they check the deadline (#104).")
 a run or when the persona has no :max-seconds.  For tool bodies."
   (and *deadline* (max 0 (- *deadline* (%now)))))
 
-(defun %stop (reason)
-  (signal 'run-stop :reason reason)
+(defun %stop (reason &optional error)
+  (signal 'run-stop :reason reason :error error)
   (error "cl-llm.harness: guard stop ~s outside RUN-PERSONA" reason))
 
 (defun %check-deadline ()
@@ -38,7 +40,10 @@ a run or when the persona has no :max-seconds.  For tool bodies."
   (and *stop-when* (funcall *stop-when*)))
 
 (defun %check-stop ()
-  (when (%stop-requested-p)
+  ;; An error of STOP-WHEN's leaves as a stop, not as an error: core's
+  ;; tool handler would make a tool result of it and go on.
+  (when (handler-case (%stop-requested-p)
+          (error (e) (%stop :error e)))
     (%stop :stopped)))
 
 (defun %request-timeout ()
@@ -69,8 +74,8 @@ every model response.")
                              &key tools)
   (let ((run (guarded-run provider))
         (persona (guarded-persona provider)))
-    (%check-deadline)
     (%check-stop)
+    (%check-deadline)
     (let ((budget (persona-max-run-tokens persona)))
       (when (and budget (>= (%run-tokens run) budget))
         (%stop :token-budget)))
@@ -102,8 +107,8 @@ every model response.")
     (llm:copy-tool
      tool
      :function (lambda (&rest arguments)
-                 (%check-deadline)
                  (%check-stop)
+                 (%check-deadline)
                  (let ((done nil) (result nil) (failure nil))
                    (unwind-protect
                         (handler-bind ((error (lambda (e)

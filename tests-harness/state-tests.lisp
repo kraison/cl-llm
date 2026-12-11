@@ -194,9 +194,13 @@
             "the stopped run's tokens were not counted")))))
 
 (test a-waiting-run-can-be-stopped
+  ;; Asked while it waits, not only as it joins the queue: STOP-WHEN
+  ;; turns true once the run is waiting.  The run is in a thread of
+  ;; its own so that one never stopped fails here and hangs nothing.
   (harness:reset-persona-state)
   (let* ((lock (bt:make-lock "t-stop-queue"))
          (entered (bt:make-semaphore))
+         (done (bt:make-semaphore))
          (holder (harness:make-persona
                   :name "t-stop-queue" :max-queued 1
                   :provider (llm:make-mock-provider
@@ -208,24 +212,38 @@
          (queued (harness:make-persona
                   :name "t-stop-queue" :max-queued 1
                   :provider (scripted (text-response "never"))))
-         (thread nil))
+         (asked nil)
+         (result nil)
+         (first nil)
+         (second nil))
     (bt:acquire-lock lock)
     (unwind-protect
          (progn
-           (setf thread
+           (setf first
                  (bt:make-thread
                   (lambda () (harness:run-persona holder "first"))))
            (is (bt:wait-on-semaphore entered :timeout 10))
-           (let* ((start (get-internal-real-time))
-                  (r (harness:run-persona queued "second"
-                                          :stop-when (lambda () t)))
-                  (seconds (/ (- (get-internal-real-time) start)
-                              internal-time-units-per-second)))
-             (is (eq :stopped (harness:run-stop-reason r)))
-             (is (< seconds 2) "waited ~,1f s in the queue" seconds)
-             (is (eql 0 (waiting-count "t-stop-queue")))))
+           (setf second
+                 (bt:make-thread
+                  (lambda ()
+                    (setf result
+                          (harness:run-persona
+                           queued "second"
+                           :stop-when (lambda () asked)))
+                    (bt:signal-semaphore done))))
+           (loop repeat 100
+                 until (eql 1 (waiting-count "t-stop-queue"))
+                 do (sleep 0.02))
+           (is (eql 1 (waiting-count "t-stop-queue")))
+           (setf asked t)
+           (is (bt:wait-on-semaphore done :timeout 5)
+               "the waiting run was not stopped")
+           (is (and result
+                    (eq :stopped (harness:run-stop-reason result))))
+           (is (eql 0 (waiting-count "t-stop-queue"))))
       (bt:release-lock lock)
-      (when thread (bt:join-thread thread)))))
+      (when first (bt:join-thread first))
+      (when second (bt:join-thread second)))))
 
 (test a-waiting-run-whose-stop-when-fails-is-a-returned-run
   (harness:reset-persona-state)
