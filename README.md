@@ -106,6 +106,26 @@ The JSON schema is derived from the lambda list:
 
 Types: `string`, `integer`, `number`, `boolean`, `(list <type>)`.
 
+`make-tool` builds the same kind of tool from a closure, unregistered.
+For arguments a lambda list cannot say (an array of objects, an object
+inside an object), `make-schema-tool` takes the JSON Schema itself, as
+a hash table, and a function of one argument, the decoded arguments:
+
+```lisp
+(cl-llm:make-schema-tool
+ 'record-lines "Record the order's lines."
+ (cl-llm.json:parse "{\"type\":\"object\",\"required\":[\"lines\"],
+   \"properties\":{\"lines\":{\"type\":\"array\",\"items\":
+     {\"type\":\"object\",\"required\":[\"item\",\"count\"],
+      \"properties\":{\"item\":{\"type\":\"string\"},
+                      \"count\":{\"type\":\"integer\"}}}}}}")
+ (lambda (arguments)
+   (length (cl-llm.json:jget arguments "lines"))))
+```
+
+The provider holds the model to the schema; the function still treats
+what it is handed as untrusted.
+
 The tool loop runs automatically and is bounded by `*max-tool-turns*` (default
 8), so a runaway loop is impossible rather than merely unlikely.
 
