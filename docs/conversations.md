@@ -220,14 +220,15 @@ data. The system depends on `cl-llm`, `graph-db/core` and
   through two indexes on the small vertex.
 - **What a save writes.** The small vertex, and one new vertex holding
   what the conversation gained since this store last saved or loaded
-  *this object*. The store notes that on the object
-  (`stored-conversation-store-mark`, which is never written to JSON).
-  A save with nothing new writes no part.
+  *this object*. Every save gives the conversation a new token and
+  leaves it on the object (`stored-conversation-store-mark`, which is
+  never written to JSON); a save appends only when the object still
+  carries the stored token. A save with nothing new writes no part.
 - **Another object replaces; it is never mixed in.** An object the
   store has not seen (one read from JSON, or loaded before someone
-  else's save) that carries a stored id is written whole, and the old
-  parts are removed. So is a conversation that got shorter. The last
-  save wins, as in the other stores.
+  else's save, of any length) that carries a stored id is written
+  whole, and the old parts are removed. So is a conversation that got
+  shorter. The last save wins, as in the other stores.
 - **Summaries read no message.** `conversation-summaries` and
   `current-conversation` read the small vertices; the second then
   loads the one conversation. `list-conversations` loads every one

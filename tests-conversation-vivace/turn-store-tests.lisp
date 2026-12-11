@@ -385,3 +385,31 @@
                          (llm:stored-conversation-turns
                           (llm:load-conversation
                            store (llm:stored-conversation-id sc)))))))))
+
+(test turn-store-another-object-of-equal-length-never-mixes
+  ;; Loaded; then replaced by another object of the same id and the
+  ;; same counts; then the loaded one gains a turn and is saved.
+  (with-turn-graph (g)
+    (let* ((store (cv:make-turn-conversation-store g))
+           (sc (llm:new-conversation store "ada"))
+           (id (llm:stored-conversation-id sc)))
+      (llm:record-turn sc "q1" "a1")
+      (llm:save-conversation store sc)
+      (let ((loaded (llm:load-conversation store id))
+            (other (llm:stored-conversation-from-json
+                    (llm:stored-conversation-to-json
+                     (llm:new-conversation
+                      (llm:make-file-conversation-store
+                       (%scratch "conv-other"))
+                      "ada")))))
+        (setf (llm:stored-conversation-id other) id)
+        (llm:record-turn other "other-q" "other-a")
+        (llm:save-conversation store other)
+        (is (search "other-q" (llm:stored-conversation-to-json
+                               (llm:load-conversation store id))))
+        (llm:record-turn loaded "q2" "a2")
+        (llm:save-conversation store loaded)
+        (let ((back (llm:stored-conversation-to-json
+                     (llm:load-conversation store id))))
+          (is (string= (llm:stored-conversation-to-json loaded) back))
+          (is (null (search "other-q" back))))))))

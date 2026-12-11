@@ -22,7 +22,8 @@ Call before the graph is opened.  Returns GRAPH-NAME."
         (cv-current  :type boolean)
         (cv-head     :type string)
         (cv-messages :type integer)
-        (cv-turns    :type integer))
+        (cv-turns    :type integer)
+        (cv-saved    :type integer))
        ,graph-name)
      (gdb:def-vertex turn-conversation-part ()
        ((cp-place :type integer)
@@ -47,18 +48,29 @@ whose name was declared with DEFINE-TURN-CONVERSATION-STORE."))
 (defun make-turn-conversation-store (graph)
   (make-instance 'turn-conversation-store :graph graph))
 
-;;; The head's counts and the object's mark.  A mark names the store
-;;; that wrote it and how much it wrote; only then may a save append.
+;;; Every save gives the head a new token and leaves it on the object
+;;; as its mark.  A save may append only when the object's mark is the
+;;; head's token: then nothing else was saved since this object was
+;;; loaded or saved.  Counts alone cannot tell (#103).
 
-(defun %turn-mark (store messages turns)
-  (list :store store :messages messages :turns turns))
+(defvar *turn-token-random* nil)
 
-(defun %turn-mark-matches-p (sc store messages turns)
+(uiop:register-image-restore-hook
+ (lambda () (setf *turn-token-random* nil)) nil)
+
+(defun %turn-token ()
+  (random (expt 2 62)
+          (or *turn-token-random*
+              (setf *turn-token-random* (make-random-state t)))))
+
+(defun %turn-mark (store token)
+  (list :store store :token token))
+
+(defun %turn-mark-matches-p (sc store token)
   (let ((mark (llm:stored-conversation-store-mark sc)))
     (and (consp mark)
          (eq (getf mark :store) store)
-         (eql (getf mark :messages) messages)
-         (eql (getf mark :turns) turns))))
+         (eql (getf mark :token) token))))
 
 ;;; Vertices and edges.
 
@@ -82,8 +94,9 @@ whose name was declared with DEFINE-TURN-CONVERSATION-STORE."))
               when part collect part)
         #'< :key #'cp-place))
 
-(defun %turn-write-head (store sc vertex)
-  "Write SC's head, updating VERTEX or making one when it is NIL."
+(defun %turn-write-head (store sc vertex token)
+  "Write SC's head with TOKEN, updating VERTEX or making one when it is
+NIL."
   (let* ((graph (turn-conversation-store-graph store))
          (c (llm:stored-conversation-conversation sc))
          (messages (length (llm:conversation-messages c)))
@@ -101,14 +114,14 @@ whose name was declared with DEFINE-TURN-CONVERSATION-STORE."))
                   (cv-title copy) title (cv-created copy) created
                   (cv-updated copy) updated (cv-current copy) current
                   (cv-head copy) head (cv-messages copy) messages
-                  (cv-turns copy) turns)
+                  (cv-turns copy) turns (cv-saved copy) token)
             (gdb:save copy)
             copy)
           (make-turn-conversation-vertex
            :cv-id id :cv-owner owner :cv-title title
            :cv-created created :cv-updated updated :cv-current current
            :cv-head head :cv-messages messages :cv-turns turns
-           :graph graph)))))
+           :cv-saved token :graph graph)))))
 
 (defun %turn-write-part (store sc vertex place messages-from turns-from)
   "Write one part beyond MESSAGES-FROM and TURNS-FROM, edged from VERTEX."
@@ -147,22 +160,21 @@ whose name was declared with DEFINE-TURN-CONVERSATION-STORE."))
          (c (llm:stored-conversation-conversation sc))
          (messages (length (llm:conversation-messages c)))
          (turns (length (llm:stored-conversation-turns sc)))
-         (id (llm:stored-conversation-id sc)))
+         (id (llm:stored-conversation-id sc))
+         (token (%turn-token)))
     (gdb:with-transaction (:graph graph)
       (let ((vertex (%turn-head-vertex store id)))
         (cond
           ((null vertex)
-           (let ((head (%turn-write-head store sc nil)))
+           (let ((head (%turn-write-head store sc nil token)))
              (when (or (plusp messages) (plusp turns))
                (%turn-write-part store sc head 0 0 0))))
-          ((and (%turn-mark-matches-p sc store
-                                      (cv-messages vertex)
-                                      (cv-turns vertex))
+          ((and (%turn-mark-matches-p sc store (cv-saved vertex))
                 (>= messages (cv-messages vertex))
                 (>= turns (cv-turns vertex)))
            (let ((saved-messages (cv-messages vertex))
                  (saved-turns (cv-turns vertex)))
-             (%turn-write-head store sc vertex)
+             (%turn-write-head store sc vertex token)
              (when (or (> messages saved-messages)
                        (> turns saved-turns))
                ;; A part's place is how much was saved before it:
@@ -172,11 +184,11 @@ whose name was declared with DEFINE-TURN-CONVERSATION-STORE."))
                                  saved-messages saved-turns))))
           (t
            (%turn-remove-parts graph vertex)
-           (let ((head (%turn-write-head store sc vertex)))
+           (let ((head (%turn-write-head store sc vertex token)))
              (when (or (plusp messages) (plusp turns))
                (%turn-write-part store sc head 0 0 0)))))))
     (setf (llm:stored-conversation-store-mark sc)
-          (%turn-mark store messages turns))
+          (%turn-mark store token))
     sc))
 
 (defmethod llm:save-conversation ((store turn-conversation-store) sc)
@@ -198,7 +210,7 @@ whose name was declared with DEFINE-TURN-CONVERSATION-STORE."))
          (sc (llm:stored-conversation-from-head-and-parts
               (cv-head vertex) jsons)))
     (setf (llm:stored-conversation-store-mark sc)
-          (%turn-mark store (cv-messages vertex) (cv-turns vertex)))
+          (%turn-mark store (cv-saved vertex)))
     sc))
 
 (defmethod llm:load-conversation ((store turn-conversation-store) id
