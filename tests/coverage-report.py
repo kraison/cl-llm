@@ -2,10 +2,11 @@
 """Read the coverage reports tests/coverage.sh wrote (#102).
 
   coverage-report.py summary DIR [--all]
-      Per-file table of this checkout's files, for each group's report
-      under DIR (ci/, eval/, vivace/): expressions and branches run,
-      worst branch coverage first.  Files under SOURCE_DIRS only; --all
-      adds the rest.  Run it from the checkout the reports measured.
+      Per-file table of this checkout's files for each report, DIR
+      itself or each one under it (ci/, eval/, vivace/): expressions
+      and branches run, worst branch coverage first.  Files under
+      SOURCE_DIRS only; --all adds the rest.  Use the copy in the checkout
+      the reports measured.
 
   coverage-report.py changed DIR BASE [--forms]
       On the lines this checkout changed in the library's source
@@ -18,17 +19,18 @@
       handoff (README, "Testing").
 
       Some "not run" marks are not read, since sb-cover sets them
-      whether or not a test used the form: a top-level form wholly
-      marked not run, but a DEFUN or DEFMETHOD (load_only); any inside
-      a defining form or a variable (DEFINING); and any in a lambda
-      list but on a default that calls a function (DEFINITIONS).  A
+      whether or not a test used the form (vivace-graph#606): in a
+      top-level form other than a function definition, any outside the
+      body of a closure in it, which ran when its file loaded
+      (load_only, body_spans); in a DEFMACRO, any; and in a lambda list,
+      any but on a default that calls a function (DEFINITIONS).  A
       DECLAIM is never listed.
 
 The report marks each form with a state; this reads states 2 (not
 run), 6 and 9 (a branch taken one way only) and 10 (no branch taken).
 An argument of a log4cl call is "not run" whenever the tests' log level
 is above the call's: log4cl does not evaluate it.  After vivace-graph's
-tests/coverage-report.py (its #601), with the fixes of its #606.
+tests/coverage-report.py (its #601, #606).
 """
 import html
 import os
@@ -36,43 +38,59 @@ import re
 import subprocess
 import sys
 
-BAD = {'2': 'not run', '6': 'one way', '9': 'one way', '10': 'no branch'}
 # The library's source directories; every other one holds tests, live
 # tests, examples, benchmarks or scripts.
 SOURCE_DIRS = ('src', 'rag', 'claims', 'memory', 'agent', 'harness',
                'conversation-vivace', 'rag-chat', 'eval', 'rag-eval',
                'vivace')
 SPEC = [d + '/*.lisp' for d in SOURCE_DIRS]
-# Every top-level form runs when its file loads, but SBCL loads a simple
-# one without compiling it, so sb-cover never marks it: a form wholly
-# marked not run is not read, unless it is one of CALLED, which runs
-# only when called (load_only).
-CALLED = {'(defun', '(defmethod'}
-# Forms whose "not run" marks are never read, though some part ran:
-# sb-cover sets them whether or not a test used the form
-# (vivace-graph#606).  A DEFCLASS, DEFGENERIC, DEFINE-CONDITION or
-# DEFTYPE reads not run; a DEFMACRO used only in its own file is
-# expanded by a definition made while that file compiles, with no
-# marks; a DEFSTRUCT slot spec can read not run while its initform ran;
-# a variable's value is evaluated at load.  Branch marks are still read.
-DEFINING = {'(defstruct', '(defclass', '(defgeneric', '(define-condition',
-            '(deftype', '(defmacro', '(defparameter', '(defvar',
-            '(defconstant'}
+
+
+def is_source(rel):
+    """True for a file under SOURCE_DIRS, by its path in the checkout."""
+    return rel.split(os.sep)[0] in SOURCE_DIRS
+
+
+# This library's forms that define a function, run only when called.
+CALLED_HERE = {'(eval:defscorer'}
+
+# --- The shared part, the same in each repository that has this reader
+# (vivace-graph#606).  The part above names SPEC, is_source and
+# CALLED_HERE for this one.
+
+BAD = {'2': 'not run', '6': 'one way', '9': 'one way', '10': 'no branch'}
+# A top-level form other than a function definition ran when its file
+# loaded, but sb-cover marks it whether or not a test used it
+# (vivace-graph#606): SBCL loads a simple one without compiling it; a
+# DEFCLASS, DEFGENERIC, DEFINE-CONDITION or DEFTYPE reads not run; a
+# DEFSTRUCT slot spec can read not run while its initform ran.  So its
+# "not run" marks are read only in the body of a closure in it (a LAMBDA,
+# a DEFGENERIC's (:METHOD ...), a top-level FLET or LABELS's local
+# function: body_spans), real code run later; its branch marks are read.
+# One wholly marked not run with no closure is not read (load_only).
+# CALLED forms define a function, run only when called: all read.
+CALLED = {'(defun', '(defmethod'} | CALLED_HERE
+# A DEFMACRO used only in its own file is expanded by a definition made
+# while that file compiles, with no marks: none of its "not run" read.
 # Definitions whose lambda list's "not run" marks are not read, but for
 # a default that calls a function: a binding spec, (KEY :ERROR), and a
 # constant default read not run though a call that omits KEY used them
-# (#102: OPEN-SCOPE's).  Their bodies are read.
+# (cl-llm#102: its OPEN-SCOPE's).  Their bodies are read.
 DEFINITIONS = {'(defun', '(defmethod', '(defmacro'}
 
 
 def checkout_root():
+    """The checkout this script is in: the one the reports measured."""
     return os.path.realpath(subprocess.run(
         ['git', 'rev-parse', '--show-toplevel'],
+        cwd=os.path.dirname(os.path.abspath(__file__)),
         capture_output=True, text=True, check=True).stdout.strip())
 
 
 def reports(report_dir):
-    """The suites' report directories under REPORT-DIR."""
+    """REPORT-DIR if it is a report, else the reports under it."""
+    if os.path.isfile(os.path.join(report_dir, 'cover-index.html')):
+        return [report_dir]
     return sorted(os.path.join(report_dir, d) for d in os.listdir(report_dir)
                   if os.path.isfile(os.path.join(report_dir, d,
                                                  'cover-index.html')))
@@ -123,7 +141,7 @@ def merge_state(states):
 def merged_states(page_paths):
     """{line: [(state, text)]} of one file over its reports' PAGE-PATHS.
     Merged by column, not by piece: a report that ran a whole line shows
-    it as one piece where another shows several (#102)."""
+    it as one piece where another shows several (cl-llm#102)."""
     each = [page_states(p) for p in page_paths]
     out = {}
     for n in set().union(*each):
@@ -147,50 +165,55 @@ def merged_states(page_paths):
     return out
 
 
-def summary(report_dir, include_tests):
-    root = checkout_root()
-    for report in reports(report_dir):
-        index = open(os.path.join(report, 'cover-index.html')).read()
-        by_page = {v: k for k, v in pages(report).items()}
-        rows = []
-        for href, cells in re.findall(
-                r"<a href='([^']+)'>[^<]+</a></td>((?:<td>[^<]*</td>){6})",
-                index):
-            path = by_page.get(href, href)
-            if not path.startswith(root + os.sep):
-                continue
-            top = os.path.relpath(path, root).split(os.sep)[0]
-            if not include_tests and top not in SOURCE_DIRS:
-                continue
-            nums = [n.strip() for n in re.findall(r'<td>([^<]*)</td>', cells)]
-            rows.append((path, int(nums[0]), int(nums[1]),
-                         int(nums[3]), int(nums[4])))
-
-        def pct(a, b):
-            return 100.0 * a / b if b else 100.0
-
-        rows.sort(key=lambda r: pct(r[3], r[4]))
-        print(f'== {os.path.basename(report)}')
-        print(f"{'file':44s} {'expressions':>17s} {'branches':>15s}")
-        te = ta = tb = tc = 0
-        for path, er, ea, br, ba in rows:
-            te, ta, tb, tc = te + er, ta + ea, tb + br, tc + ba
-            print(f"{os.path.relpath(path, root):44s} "
-                  f"{er:6d}/{ea:<6d}{pct(er, ea):5.1f}% "
-                  f"{br:5d}/{ba:<5d}{pct(br, ba):5.1f}%")
-        print(f"{'all':44s} {te:6d}/{ta:<6d}{pct(te, ta):5.1f}% "
-              f"{tb:5d}/{tc:<5d}{pct(tb, tc):5.1f}%")
+def pct(a, b):
+    return 100.0 * a / b if b else 100.0
 
 
-def changed_lines(base):
+def print_table(rows, root, unit):
+    """ROWS: (path, UNIT run, UNIT all, branches run, branches all)."""
+    rows.sort(key=lambda r: pct(r[3], r[4]))
+    print(f"{'file':44s} {unit:>17s} {'branches':>15s}")
+    te = ta = tb = tc = 0
+    for path, er, ea, br, ba in rows:
+        te, ta, tb, tc = te + er, ta + ea, tb + br, tc + ba
+        print(f"{os.path.relpath(path, root):44s} "
+              f"{er:6d}/{ea:<6d}{pct(er, ea):5.1f}% "
+              f"{br:5d}/{ba:<5d}{pct(br, ba):5.1f}%")
+    print(f"{'all':44s} {te:6d}/{ta:<6d}{pct(te, ta):5.1f}% "
+          f"{tb:5d}/{tc:<5d}{pct(tb, tc):5.1f}%")
+
+
+def lisp_rows(report, root, include_tests):
+    """(path, expressions run, all, branches run, all) of each of this
+    checkout's files in one sb-cover REPORT; tests only if asked."""
+    index = open(os.path.join(report, 'cover-index.html')).read()
+    by_page = {v: k for k, v in pages(report).items()}
+    rows = []
+    for href, cells in re.findall(
+            r"<a href='([^']+)'>[^<]+</a></td>((?:<td>[^<]*</td>){6})",
+            index):
+        path = by_page.get(href, href)
+        if not path.startswith(root + os.sep):
+            continue
+        if not include_tests and not is_source(os.path.relpath(path, root)):
+            continue
+        nums = [n.strip() for n in re.findall(r'<td>([^<]*)</td>', cells)]
+        rows.append((path, int(nums[0]), int(nums[1]),
+                     int(nums[3]), int(nums[4])))
+    return rows
+
+
+def changed_lines(base, spec):
     """{repo-relative file: set of changed line numbers} under SPEC since
     this checkout left BASE: the diff from their merge base to the
     working tree, so commits BASE gained since are not counted."""
-    fork = subprocess.run(['git', 'merge-base', base, 'HEAD'],
+    root = checkout_root()
+    fork = subprocess.run(['git', 'merge-base', base, 'HEAD'], cwd=root,
                           capture_output=True, text=True,
                           check=True).stdout.strip()
-    diff = subprocess.run(['git', 'diff', '-U0', fork, '--'] + SPEC,
-                          capture_output=True, text=True, check=True).stdout
+    diff = subprocess.run(['git', 'diff', '-U0', fork, '--'] + spec,
+                          cwd=root, capture_output=True, text=True,
+                          check=True).stdout
     out, current = {}, None
     for line in diff.split('\n'):
         if line.startswith('+++ '):
@@ -333,6 +356,40 @@ def binding_noise(params, n, col, text):
                    for line, c in calls)
 
 
+def body_spans(source, first, last):
+    """The ((line, column), (line, column)) of each closure body in the
+    top-level form on lines FIRST to LAST, from the end of its lambda
+    list to its close: a LAMBDA's, a (:METHOD ...)'s, and a top-level
+    FLET or LABELS's local function's."""
+    head = form_head(source, first)
+    local = head in ('(flet', '(labels')
+    text = '\n'.join(source[first - 1:last])
+    stack, spans = [], []
+    for line, col, c in parens(text):
+        at = (first + line - 1, col)
+        if c == '(':
+            rest = source[at[0] - 1][col + 1:]
+            parent = stack[-1] if stack else None
+            closure = (re.match(r'lambda(\s|\(|$)', rest) is not None
+                       or rest.startswith(':method')
+                       or bool(parent and parent['bindings']))
+            bindings = bool(local and parent and len(stack) == 1
+                            and parent['children'] == 0)
+            if parent:
+                parent['children'] += 1
+            stack.append({'closure': closure, 'bindings': bindings,
+                          'children': 0, 'body': None})
+        elif stack:
+            entry = stack.pop()
+            parent = stack[-1] if stack else None
+            if (parent and parent['closure'] and parent['body'] is None
+                    and parent['children'] == 1):
+                parent['body'] = at
+            if entry['closure'] and entry['body'] is not None:
+                spans.append((entry['body'], at))
+    return spans
+
+
 def pieces(states, n):
     """(state, text, column) of each marked piece of line N."""
     col = 0
@@ -344,51 +401,78 @@ def pieces(states, n):
 def load_only(states, first, last, source):
     """True for a top-level form that ran when its file loaded, though
     the report may say not: a DECLAIM, and any form but one of CALLED
-    with no mark of run in it (state 0 is no information)."""
+    with no closure and no mark of run in it (state 0 is no
+    information)."""
     head = form_head(source, first)
     if head == '(declaim':
         return True
-    marks = [st for n in range(first, last + 1)
-             for st, text in states.get(n, []) if text.strip()]
-    return head not in CALLED and all(m in ('0', '2') for m in marks)
+    if head in CALLED or body_spans(source, first, last):
+        return False
+    return all(st in ('0', '2') for n in range(first, last + 1)
+               for st, text in states.get(n, []) if text.strip())
+
+
+def lisp_changed_file(root, rel, wanted, by_report, whole_forms):
+    """Print the marks on the changed lines WANTED of REL, reading the
+    reports BY-REPORT ([(report, pages)]) together; the count."""
+    path = os.path.realpath(os.path.join(root, rel))
+    held = [os.path.join(r, p[path]) for r, p in by_report if path in p]
+    if not held:
+        print(f'{rel}: not in a report (no suite loaded it)')
+        return 1
+    states = merged_states(held)
+    source = open(path).read().split('\n')
+    listed = 0
+    for first, last in top_level_forms(source, wanted):
+        if load_only(states, first, last, source):
+            continue
+        lines = (range(first, last + 1) if whole_forms
+                 else sorted(n for n in wanted if first <= n <= last))
+        head = form_head(source, first)
+        params = lambda_list(source, first, last)
+        bodies = body_spans(source, first, last)
+
+        def noise(n, col, text):
+            """A "not run" mark not read (CALLED, DEFINITIONS)."""
+            if head == '(defmacro':
+                return True
+            if head in CALLED or head in DEFINITIONS:
+                return binding_noise(params, n, col, text)
+            start = (n, col + len(text) - len(text.lstrip()))
+            return not any(a < start < b for a, b in bodies)
+        marks = [(n, BAD[st], text.strip())
+                 for n in lines
+                 for st, text, col in pieces(states, n)
+                 if st in BAD and text.strip()
+                 and not (st == '2' and noise(n, col, text))]
+        if marks:
+            print(f'{rel}:{first}: {source[first - 1].strip()[:70]}')
+            for n, why, text in marks:
+                print(f'  {n}: [{why}] {text[:70]}')
+            listed += len(marks)
+    return listed
+
+
+# --- The Lisp-only front, the same in each repository that has one.
+
+def summary(report_dir, include_tests):
+    root = checkout_root()
+    for report in reports(report_dir):
+        print(f'== {os.path.basename(os.path.normpath(report))}')
+        print_table(lisp_rows(report, root, include_tests), root,
+                    'expressions')
 
 
 def changed(report_dir, base, whole_forms):
     root = checkout_root()
     by_report = [(r, pages(r)) for r in reports(report_dir)]
-    files = changed_lines(base)
+    files = changed_lines(base, SPEC)
     if not by_report:
         for rel in sorted(files):
             print(f'{rel}: no report under {report_dir}')
         return 1 if files else 0
-    listed = 0
-    for rel, wanted in sorted(files.items()):
-        path = os.path.realpath(os.path.join(root, rel))
-        held = [os.path.join(r, p[path]) for r, p in by_report if path in p]
-        if not held:
-            print(f'{rel}: not in a report (no suite loaded it)')
-            listed += 1
-            continue
-        states = merged_states(held)
-        source = open(path).read().split('\n')
-        for first, last in top_level_forms(source, wanted):
-            if load_only(states, first, last, source):
-                continue
-            lines = (range(first, last + 1) if whole_forms
-                     else sorted(n for n in wanted if first <= n <= last))
-            unread = ('2',) if form_head(source, first) in DEFINING else ()
-            params = lambda_list(source, first, last)
-            marks = [(n, BAD[st], text.strip())
-                     for n in lines
-                     for st, text, col in pieces(states, n)
-                     if st in BAD and st not in unread and text.strip()
-                     and not (st == '2'
-                              and binding_noise(params, n, col, text))]
-            if marks:
-                print(f'{rel}:{first}: {source[first - 1].strip()[:70]}')
-                for n, why, text in marks:
-                    print(f'  {n}: [{why}] {text[:70]}')
-                listed += len(marks)
+    listed = sum(lisp_changed_file(root, rel, wanted, by_report, whole_forms)
+                 for rel, wanted in sorted(files.items()))
     if not listed:
         print('every changed form ran')
     return 1 if listed else 0

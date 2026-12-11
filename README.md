@@ -553,15 +553,16 @@ What it cannot see:
 - **Code run in a child process:** the MCP suite's solo-server tests
   run the server in a child SBCL, which is not measured.
 - **Some marks are not read.** sb-cover marks some forms not run
-  whether or not a test used them: a top-level form that ran when its
-  file loaded (`defvar`, `pushnew`, `in-package`); a defining form
-  (`defclass`, `defgeneric`, `defstruct`, `define-condition`,
-  `deftype`, `defmacro`); and a parameter's binding spec or constant
-  default, `(key :error)`. `changed` does not list those. It still
-  lists a `defun` or `defmethod` no test called, and a default that
-  calls a function when every call passed its argument. A macro, a
-  slot's initform or a constant default is tested through the code
-  that uses it.
+  whether or not a test used them, so `changed` does not list: in a
+  top-level form other than a function definition (`defun`,
+  `defmethod`, `eval:defscorer`), any outside the body of a closure in
+  it, since the form ran when its file loaded (`defvar`, `defstruct`,
+  `define-condition`, `in-package`); in a `defmacro`, any; and in a
+  lambda list, any but on a default that calls a function, so not a
+  binding spec or a constant default, `(key :error)`. A closure's body
+  (a `lambda`'s, a `:method`'s) is read, and so is a default call no
+  caller needed. A macro, a slot's initform or a constant default is
+  tested through the code that uses it.
 
 ## Status and limitations
 
