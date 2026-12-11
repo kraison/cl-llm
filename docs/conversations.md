@@ -273,6 +273,13 @@ depends on `cl-llm/rag` and `cl-llm/harness`.
 ;; => a RAG-TURN
 ```
 
+`rag-chat-turn` also takes `:stop-when`, which goes to each of the
+turn's runs, and `:on-run`, a function of the kind (`:compaction`,
+`:rewrite` or `:answer`) and the run, called as each starts
+(`docs/agent-harness.md`, "Running a persona"). A turn stopped in any
+of the three has the stop reason `:stopped` and leaves the stored
+conversation, its summary included, as it was.
+
 ### A turn, step by step
 
 1. **Rewrite.** When the conversation has earlier turns, the rewrite

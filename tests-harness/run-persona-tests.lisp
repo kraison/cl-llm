@@ -287,3 +287,153 @@ Second value: a function returning how many requests it has had."
     (is (eq :end-turn (harness:run-stop-reason r)))
     (is (null seen) "the run used the conversation's model ~s" seen)
     (is (equal "borrowed-model" (llm:conversation-model c)))))
+
+;;; STOP-WHEN and ON-START (#104)
+
+(test stop-before-the-first-request
+  (multiple-value-bind (provider calls) (scripted (text-response "never"))
+    (let* ((c (llm:make-conversation :system "orig"))
+           (before (progn (llm:add-message c (llm:make-message :user "q"))
+                          (copy-list (llm:conversation-messages c))))
+           (r (harness:run-persona
+               (harness:make-persona :name "t-stop-first" :provider provider)
+               "x" :conversation c :stop-when (lambda () t))))
+      (is (eq :stopped (harness:run-stop-reason r)))
+      (is (= 0 (funcall calls)) "asked the model")
+      (is (equal before (llm:conversation-messages c))))))
+
+(test stop-between-two-requests
+  (multiple-value-bind (provider calls)
+      (scripted (tool-response "tool-echo" "{\"text\":\"hi\"}")
+                (text-response "done"))
+    (let* ((askings 0)
+           (r (harness:run-persona
+               (harness:make-persona :name "t-stop-between"
+                                     :tools (list (echo-tool))
+                                     :provider provider)
+               "go"
+               :stop-when (lambda () (incf askings) (>= askings 2)))))
+      (is (eq :stopped (harness:run-stop-reason r)))
+      (is (= 1 (funcall calls)) "made ~d requests" (funcall calls))
+      (is (null (harness:run-tool-calls r)) "the tool body ran"))))
+
+(test stop-before-a-tool-body
+  (let* ((armed nil)
+         (ran nil)
+         (tool (llm:make-tool 'mark "Mark." '() (lambda () (setf ran t))))
+         (provider (llm:make-mock-provider
+                    :responder (lambda (c)
+                                 (declare (ignore c))
+                                 (setf armed t)
+                                 (tool-response "mark" "{}"))))
+         (r (harness:run-persona
+             (harness:make-persona :name "t-stop-tool" :tools (list tool)
+                                   :provider provider)
+             "x" :stop-when (lambda () armed))))
+    (is (eq :stopped (harness:run-stop-reason r)))
+    (is (= 1 (harness:run-turns r)))
+    (is (null ran) "the tool body ran")))
+
+(test never-asked-is-unchanged
+  (flet ((record (stop-when)
+           (let* ((provider
+                    (scripted (tool-response "tool-echo"
+                                             "{\"text\":\"hi\"}")
+                              (text-response "done")))
+                  (r (harness:run-persona
+                      (harness:make-persona :name "t-stop-never"
+                                            :tools (list (echo-tool))
+                                            :provider provider)
+                      "go" :stop-when stop-when)))
+             (list (harness:run-stop-reason r)
+                   (harness:run-turns r)
+                   (harness:run-input-tokens r)
+                   (harness:run-output-tokens r)
+                   (harness:run-text r)))))
+    (is (equal (record nil) (record (lambda () nil))))))
+
+(test on-start-gets-the-run
+  (let ((seen '())
+        (at-call nil))
+    (let* ((provider (llm:make-mock-provider
+                      :responder (lambda (c)
+                                   (declare (ignore c))
+                                   (setf at-call (length seen))
+                                   (text-response "ok"))))
+           (r (harness:run-persona
+               (harness:make-persona :name "t-on-start" :provider provider)
+               "x" :on-start (lambda (run) (push run seen)))))
+      (is (= 1 (length seen)))
+      (is (eq r (first seen)))
+      (is (eql 1 at-call) "the provider ran before ON-START"))))
+
+(test on-start-that-fails
+  (multiple-value-bind (provider calls) (scripted (text-response "never"))
+    (let* ((failure (make-condition 'simple-error
+                                    :format-control "start failed"))
+           (r (harness:run-persona
+               (harness:make-persona :name "t-on-start-fail"
+                                     :provider provider)
+               "x"
+               :on-start (lambda (run)
+                           (declare (ignore run))
+                           (error failure)))))
+      (is (eq :error (harness:run-stop-reason r)))
+      (is (eq failure (harness:run-error r)))
+      (is (= 0 (funcall calls)) "asked the model"))))
+
+(test on-start-that-warns-goes-on
+  ;; Only an error of ON-START's ends the run.
+  (multiple-value-bind (provider calls) (scripted (text-response "ok"))
+    (let ((r (handler-bind ((warning #'muffle-warning))
+               (harness:run-persona
+                (harness:make-persona :name "t-on-start-warn"
+                                      :provider provider)
+                "x"
+                :on-start (lambda (run)
+                            (declare (ignore run))
+                            (warn "only a warning"))))))
+      (is (eq :end-turn (harness:run-stop-reason r)))
+      (is (= 1 (funcall calls))))))
+
+(test stop-when-that-fails-is-a-returned-run
+  (multiple-value-bind (provider calls) (scripted (text-response "never"))
+    (let ((r (harness:run-persona
+              (harness:make-persona :name "t-stop-fail"
+                                    :provider provider)
+              "x"
+              :stop-when (lambda () (error "stop-when failed")))))
+      (is (eq :error (harness:run-stop-reason r)))
+      (is (typep (harness:run-error r) 'error))
+      (is (= 0 (funcall calls))))))
+
+(test stop-when-that-fails-before-a-tool-body
+  ;; Core's tool handler turns an error into a tool result: an error
+  ;; of STOP-WHEN's there must still be the run's.
+  (multiple-value-bind (provider calls)
+      (scripted (tool-response "tool-echo" "{\"text\":\"hi\"}")
+                (text-response "done"))
+    (let* ((asked 0)
+           (r (harness:run-persona
+               (harness:make-persona :name "t-stop-fail-tool"
+                                     :tools (list (echo-tool))
+                                     :provider provider)
+               "x"
+               :stop-when (lambda ()
+                            (when (= 2 (incf asked))
+                              (error "stop-when failed"))
+                            nil))))
+      (is (eq :error (harness:run-stop-reason r)))
+      (is (typep (harness:run-error r) 'error))
+      (is (= 1 (funcall calls)))
+      (is (null (harness:run-tool-calls r)) "the tool body ran"))))
+
+(test a-stop-wins-over-a-deadline-due-at-the-same-check
+  (multiple-value-bind (provider calls) (scripted (text-response "never"))
+    (let ((r (let ((harness:*clock* (stepping-clock 10)))
+               (harness:run-persona
+                (harness:make-persona :name "t-stop-and-deadline"
+                                      :max-seconds 1 :provider provider)
+                "x" :stop-when (lambda () t)))))
+      (is (eq :stopped (harness:run-stop-reason r)))
+      (is (= 0 (funcall calls))))))
