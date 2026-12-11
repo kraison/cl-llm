@@ -31,7 +31,7 @@ the core's retry layer. `rag/vivace` keeps those chunks in a graph
 store. `harness` runs a named persona as a bounded, guarded call.
 `rag/chat` builds one grounded chat turn from three harness runs. The
 conversation store protocol is in the core, which also has a file
-store; `conversation/vivace` adds a graph one. `eval` and `rag/eval`
+store; `conversation/vivace` adds two graph ones. `eval` and `rag/eval`
 score answers and evidence.
 
 ![The language-model side](architecture/llm.svg)
@@ -42,7 +42,8 @@ systems.
 *Drawn from:* `cl-llm.asd` (each `:depends-on`), `src/facade.lisp`,
 `src/retry.lisp`, `rag/embed.lisp`, `rag/answer.lisp`,
 `rag-chat/turn.lisp`, `harness/guard.lisp`, `harness/run-persona.lisp`,
-`vivace/store.lisp`, `conversation-vivace/store.lisp`, `eval/run.lisp`,
+`vivace/store.lisp`, `conversation-vivace/store.lisp`,
+`conversation-vivace/turn-store.lisp`, `eval/run.lisp`,
 `rag-eval/scorers.lisp`.
 
 ## The agent side
@@ -171,6 +172,7 @@ bounds, and the streamed response.
 
 *Drawn from:* `src/core.lisp`, `src/stored-conversation.lisp`,
 `src/conversation-store.lisp`, `conversation-vivace/store.lisp`,
+`conversation-vivace/turn-store.lisp`,
 `rag/document.lisp`, `rag/store.lisp`, `rag/sparse.lisp`,
 `vivace/schema.lisp`, `vivace/store.lisp`.
 

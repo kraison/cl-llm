@@ -72,9 +72,9 @@ convert to and from one JSON object:
 
 ## Stores
 
-A store keeps an owner's conversations. The protocol is six generic
-functions; a store implements the first three plus `list-conversations`
-and inherits the rest:
+A store keeps an owner's conversations. The protocol is eight generic
+functions; a store implements the first three, `list-conversations`
+and `delete-conversation`, and inherits the rest:
 
 | Function | Does |
 |---|---|
@@ -84,12 +84,34 @@ and inherits the rest:
 | `(current-conversation store owner)` | OWNER's current one, or NIL |
 | `(make-conversation-current store sc)` | SC current, the owner's others not |
 | `(new-conversation store owner &key title system parameters model)` | a fresh one, saved and made current |
+| `(conversation-summaries store owner)` | OWNER's conversations as `conversation-summary`s, with no messages (#103) |
+| `(delete-conversation store id &key owner)` | remove one; T when it was removed (#103) |
 
-**Concurrency.** Neither store serialises writers. A server that may
-save one owner's conversations from two threads at once must hold its
-own lock per owner around `new-conversation`, `save-conversation` and
+**A summary** is what a list of conversations shows: `conversation-summary-id`,
+`-title`, `-created`, `-updated`, `-current-p` and `-turns`, the count
+of turn annotations. They come newest `updated` first; a tie goes to
+the newest `created`, then to the id
+(`conversation-summary-before-p`). Every store answers it; by default
+from `list-conversations`, which reads each conversation whole. The
+per-save graph store answers it without reading a message.
+
+**`delete-conversation`** answers NIL when there is no such
+conversation, or when `:owner` is given and differs: pass `:owner`
+whenever the id comes from outside, as for `load-conversation`. The
+file store never takes a path from outside: an id that is not
+canonical finds nothing. It removes a file that does not parse only
+when no owner is asked, since it cannot say whose it is.
+
+**Concurrency.** The file store and the one-vertex graph store do
+not serialise writers. A server that may save one owner's
+conversations from two threads at once must hold its own lock per
+owner around `new-conversation`, `save-conversation` and
 `make-conversation-current`; otherwise two current conversations, or
-two records for one id, are possible. Reads need no lock.
+two records for one id, are possible. Reads need no lock. The
+per-save graph store takes a lock of its own around each write and
+each load (below); `new-conversation` there is still two steps, so
+two threads starting afresh for one owner at once leave one current
+conversation, either's.
 
 Starting afresh never deletes anything: the previous conversation is
 kept, no longer current, and can be loaded and continued. Pass
@@ -148,10 +170,18 @@ that returns something other than a string signals `llm-parse-error`.
 harness persona for it, so the summary call has its own time and token
 limits.
 
-### The graph store (`cl-llm/conversation/vivace`)
+### The graph stores (`cl-llm/conversation/vivace`)
 
 Conversations in a graph-db graph the caller owns, beside its other
-data. The system depends on `cl-llm` and `graph-db/core` only.
+data. The system depends on `cl-llm`, `graph-db/core` and
+`bordeaux-threads`. It has two stores behind the one protocol:
+
+| Store | A conversation is | Use it when |
+|---|---|---|
+| `graph-conversation-store` | one vertex holding its JSON | it is saved once, or seldom |
+| `turn-conversation-store` (#103) | a small vertex and a vertex for each save's new messages | it is saved after every turn, or listed often |
+
+#### One vertex
 
 ```lisp
 ;; Before the graph is opened, as with mem:define-memory-store:
@@ -175,6 +205,55 @@ data. The system depends on `cl-llm` and `graph-db/core` only.
   vertex class; a reopened graph needs the class before its vertices
   can be read.
 - A conversation with no owner is indexed under the empty string.
+
+#### A vertex for each save
+
+```lisp
+(cv:define-turn-conversation-store :my-conversations)
+
+(defvar *graph* (gdb:open-graph :my-conversations "/data/conversations/"))
+(defvar *store* (cv:make-turn-conversation-store *graph*))
+(let ((sc (llm:new-conversation *store* "ada")))
+  (llm:record-turn sc "What is CLOS?" "Common Lisp's object system.")
+  (llm:save-conversation *store* sc))      ; writes that turn, no more
+```
+
+- **What is stored.** A small vertex for the conversation: its id,
+  owner, title, times, current flag, and its JSON without messages
+  and turns (the system, the parameters, the running summary). A
+  vertex for each save's new messages and turn annotations, reached
+  from it by an edge and kept in order. Lookups by id and by owner go
+  through two indexes on the small vertex.
+- **What a save writes.** The small vertex, and one new vertex holding
+  what the conversation gained since this store last saved or loaded
+  *this object*. Every save gives the conversation a new token and
+  leaves it on the object (`stored-conversation-store-mark`, which is
+  never written to JSON); a save appends only when the object still
+  carries the stored token. A save with nothing new writes no part.
+- **Another object replaces; it is never mixed in.** An object the
+  store has not seen (one read from JSON, or loaded before someone
+  else's save, of any length) that carries a stored id is written
+  whole, and the old parts are removed. So is a conversation that got
+  shorter. The last save wins, as in the other stores.
+- **Summaries read no message.** `conversation-summaries` and
+  `current-conversation` read the small vertices; the second then
+  loads the one conversation. `list-conversations` loads every one
+  whole: correct, and the slow way.
+- **Writes and loads are serialised** by a lock in the store object,
+  so make one store for a graph and share it. Two threads saving one
+  new id make one conversation, and a load is never overtaken by a
+  delete or a replace. (The one-vertex store takes no lock: #92.)
+- **Compaction costs the small vertex only:** the summary and its
+  count live there.
+- It borrows the graph and is declared before opening, as above.
+
+**Measured** (2026-12-11, 200 turns of about 570 characters each,
+saved after every turn; JSON characters handed to the graph, not
+bytes on disk): the per-save store wrote 117,980 characters of
+messages in 200 parts, the largest 591, besides its small vertex at
+each save. The one-vertex store would have written 11,407,290: the
+whole conversation, 113,403 characters at the end, again at each
+save.
 
 ## The conversational turn (`cl-llm/rag/chat`)
 

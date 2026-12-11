@@ -116,3 +116,27 @@
                       (llm:list-conversations store "ada"))))
         (is (= 1 (length listed)))
         (is (= 1 warnings))))))
+
+(test graph-store-delete
+  (with-graph (g dir)
+    (let* ((store (cv:make-graph-conversation-store g))
+           (sc (llm:new-conversation store "ada" :title "gone"))
+           (id (llm:stored-conversation-id sc))
+           (bob (llm:new-conversation store "bob"))
+           (bob-id (llm:stored-conversation-id bob)))
+      (is (eq t (llm:delete-conversation store id)))
+      (is (null (llm:load-conversation store id)))
+      (is (null (llm:list-conversations store "ada")))
+      (is (null (llm:delete-conversation store id)))
+      (is (null (llm:delete-conversation store bob-id :owner "ada")))
+      (is (not (null (llm:load-conversation store bob-id))))
+      (is (null (llm:delete-conversation store "../x")))
+      (gdb:close-graph g)
+      (let ((reopened (gdb:open-graph +graph-name+ dir
+                                      :buffer-pool-size 1000)))
+        (unwind-protect
+             (let ((store2 (cv:make-graph-conversation-store reopened)))
+               (is (null (llm:load-conversation store2 id)))
+               (is (null (llm:list-conversations store2 "ada")))
+               (is (not (null (llm:load-conversation store2 bob-id)))))
+          (gdb:close-graph reopened))))))

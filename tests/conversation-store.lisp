@@ -125,3 +125,82 @@
                       (llm:list-conversations store "ada"))))
         (is (= 1 (length listed)))
         (is (= 1 warnings))))))
+
+(test file-store-summaries
+  (with-temp-dir (dir)
+    (let* ((store (llm:make-file-conversation-store dir))
+           (old (llm:new-conversation store "ada" :title "one")))
+      (llm:record-turn old "q1" "a1")
+      (llm:record-turn old "q2" "a2")
+      (%age store old 100)
+      (llm:new-conversation store "ada" :title "two")
+      (llm:make-conversation-current store old)
+      (let ((summaries (llm:conversation-summaries store "ada")))
+        (is (= 2 (length summaries)))
+        (is (equal '("two" "one")
+                   (mapcar #'llm:conversation-summary-title summaries)))
+        (is (equal '(0 2)
+                   (mapcar #'llm:conversation-summary-turns summaries)))
+        (is (= 1 (count-if #'llm:conversation-summary-current-p summaries)))
+        (is (string= "one"
+                     (llm:conversation-summary-title
+                      (find-if #'llm:conversation-summary-current-p
+                               summaries))))
+        (is (null (llm:conversation-summaries store "bob")))))))
+
+(test file-store-summaries-break-ties
+  (with-temp-dir (dir)
+    (let* ((store (llm:make-file-conversation-store dir))
+           (first (llm:new-conversation store "ada" :title "first"))
+           (second (llm:new-conversation store "ada" :title "second")))
+      (decf (llm:stored-conversation-created first) 100)
+      (setf (llm:stored-conversation-updated first)
+            (llm:stored-conversation-updated second))
+      (llm:save-conversation store first)
+      (llm:save-conversation store second)
+      (is (equal '("second" "first")
+                 (mapcar #'llm:conversation-summary-title
+                         (llm:conversation-summaries store "ada")))))))
+
+(test file-store-delete
+  (with-temp-dir (dir)
+    (let* ((store (llm:make-file-conversation-store dir))
+           (sc (llm:new-conversation store "ada" :title "gone"))
+           (id (llm:stored-conversation-id sc)))
+      (is (eq t (llm:delete-conversation store id)))
+      (is (null (llm:load-conversation store id)))
+      (is (null (llm:list-conversations store "ada")))
+      (is (null (llm:delete-conversation store id)))
+      (let* ((bob (llm:new-conversation store "bob"))
+             (bob-id (llm:stored-conversation-id bob)))
+        (is (null (llm:delete-conversation store bob-id :owner "ada")))
+        (is (not (null (llm:load-conversation store bob-id))))
+        (is (not (null (llm:list-conversations store "bob")))))
+      (is (null (llm:delete-conversation store "../x"))))))
+
+(test file-store-delete-an-unreadable-file
+  ;; A file that does not parse can still be removed; with an owner
+  ;; given it cannot be said to be theirs, and stays.
+  (with-temp-dir (dir)
+    (let ((store (llm:make-file-conversation-store dir))
+          (path (merge-pathnames "bad.json" dir)))
+      (with-open-file (s path :direction :output)
+        (write-string "{not json" s))
+      (is (null (llm:delete-conversation store "bad" :owner "ada")))
+      (is (probe-file path))
+      (is (eq t (llm:delete-conversation store "bad")))
+      (is (null (probe-file path))))))
+
+(test file-store-summaries-break-ties-by-id
+  ;; One UPDATED and one CREATED: by id.
+  (with-temp-dir (dir)
+    (let* ((store (llm:make-file-conversation-store dir))
+           (ids '("c-b" "c-a" "c-c")))
+      (dolist (id ids)
+        (let ((sc (llm:make-stored-conversation :owner "ada" :id id)))
+          (setf (llm:stored-conversation-created sc) 100
+                (llm:stored-conversation-updated sc) 200)
+          (llm:save-conversation store sc)))
+      (is (equal '("c-a" "c-b" "c-c")
+                 (mapcar #'llm:conversation-summary-id
+                         (llm:conversation-summaries store "ada")))))))

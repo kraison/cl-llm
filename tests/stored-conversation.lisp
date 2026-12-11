@@ -149,3 +149,90 @@
   (let ((llm::*conversation-id-random* nil))
     (is (%canonical-id-p (llm:make-conversation-id)))
     (is (random-state-p llm::*conversation-id-random*))))
+
+;;; A conversation as a head and parts (#103)
+
+(defun %head-and-parts-conversation ()
+  "Turns, a summary, and a tool call whose arguments nest an object."
+  (let* ((sc (llm:make-stored-conversation
+              :owner "ada" :title "T" :system "Be terse." :model "m"
+              :parameters '(:max-tokens 100 :stop "END")))
+         (c (llm:stored-conversation-conversation sc))
+         (nested (%ann "a" 1)))
+    (llm:record-turn sc "q1" "a1" (%ann "standalone" "s1"))
+    (llm:record-turn sc "q2" "a2" (%ann "standalone" "s2"))
+    (llm:record-turn sc "q3" "a3" (%ann "standalone" "s3"))
+    (llm:add-message c (llm:make-message
+                        :assistant
+                        (list (llm:make-text-part "calling")
+                              (llm:make-tool-use-part
+                               "t1" "add" (%ann "items" (vector nested))))))
+    (llm:add-message c (llm:make-message
+                        :user
+                        (list (llm:make-tool-result-part "t1" "3"))))
+    (setf (llm:stored-conversation-summary sc) "S"
+          (llm:stored-conversation-summarized sc) 2)
+    sc))
+
+(defun %part-view (sc messages turns)
+  "SC's messages and turns as MESSAGES and TURNS; only PART-JSON reads it."
+  (make-instance 'llm:stored-conversation
+                 :id (llm:stored-conversation-id sc)
+                 :created 0 :updated 0
+                 :conversation (llm:make-conversation :messages messages)
+                 :turns turns))
+
+(test head-and-parts-round-trip
+  (let* ((sc (%head-and-parts-conversation))
+         (c (llm:stored-conversation-conversation sc))
+         (messages (llm:conversation-messages c))
+         (turns (llm:stored-conversation-turns sc))
+         (head (llm:stored-conversation-head-json sc))
+         (want (llm:stored-conversation-to-json sc)))
+    (loop for i from 0 to (length messages) do
+      (let* ((first (llm:stored-conversation-part-json
+                     (%part-view sc (subseq messages 0 i)
+                                 (subseq turns 0 1))))
+             (second (llm:stored-conversation-part-json
+                      sc :messages-from i :turns-from 1))
+             (back (llm:stored-conversation-from-head-and-parts
+                    head (list first second))))
+        (is (string= want (llm:stored-conversation-to-json back))
+            (format nil "split at ~a" i))))))
+
+(test head-has-no-messages
+  (let* ((sc (%sample-stored-conversation))
+         (head (json:parse (llm:stored-conversation-head-json sc))))
+    (multiple-value-bind (value present) (gethash "messages" head)
+      (declare (ignore value))
+      (is (not present)))
+    (multiple-value-bind (value present) (gethash "turns" head)
+      (declare (ignore value))
+      (is (not present)))
+    (is (string= (llm:stored-conversation-id sc) (gethash "id" head)))
+    (is (string= "ada" (gethash "owner" head)))
+    (is (string= "S" (gethash "summary" head)))))
+
+(test from-head-and-parts-refuses
+  (let* ((sc (%sample-stored-conversation))
+         (head (llm:stored-conversation-head-json sc))
+         (bad-part (json:to-json (%ann "messages" "not an array"
+                                       "turns" #()))))
+    (signals llm:llm-parse-error
+      (llm:stored-conversation-from-head-and-parts head (list bad-part)))
+    (let ((bad-head (json:parse head)))
+      (setf (gethash "id" bad-head) "../x")
+      (signals llm:llm-parse-error
+        (llm:stored-conversation-from-head-and-parts
+         (json:to-json bad-head) '())))))
+
+(test store-mark-is-not-stored
+  (let ((sc (%sample-stored-conversation)))
+    (setf (llm:stored-conversation-store-mark sc) "saved")
+    (let ((object (json:parse (llm:stored-conversation-to-json sc))))
+      (multiple-value-bind (value present) (gethash "store-mark" object)
+        (declare (ignore value))
+        (is (not present))))
+    (let ((back (llm:stored-conversation-from-json
+                 (llm:stored-conversation-to-json sc))))
+      (is (null (llm:stored-conversation-store-mark back))))))
