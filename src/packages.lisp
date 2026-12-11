@@ -99,6 +99,7 @@
    #:chat-request #:stream-request
    ;; tools
    #:tool #:deftool #:make-tool #:find-tool #:register-tool #:unregister-tool
+   #:make-schema-tool
    #:tool-name #:tool-description #:tool-schema #:tool-function #:copy-tool
    #:encode-tool #:call-tool
    ;; facade
