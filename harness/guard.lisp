@@ -14,6 +14,10 @@ tool handlers, which catch errors, let it through to RUN-PERSONA."))
 (defvar *deadline* nil
   "The current run's deadline on *CLOCK*, or NIL.")
 
+(defvar *stop-when* nil
+  "The current run's STOP-WHEN, a function of no arguments, or NIL.
+The guards ask it wherever they check the deadline (#104).")
+
 (defun %now () (funcall *clock*))
 
 (defun time-left ()
@@ -29,6 +33,13 @@ a run or when the persona has no :max-seconds.  For tool bodies."
   (let ((left (time-left)))
     (when (and left (<= left 0))
       (%stop :deadline))))
+
+(defun %stop-requested-p ()
+  (and *stop-when* (funcall *stop-when*)))
+
+(defun %check-stop ()
+  (when (%stop-requested-p)
+    (%stop :stopped)))
 
 (defun %request-timeout ()
   "LLM:*TIMEOUT*, capped by the time left; unchanged with no deadline."
@@ -59,6 +70,7 @@ every model response.")
   (let ((run (guarded-run provider))
         (persona (guarded-persona provider)))
     (%check-deadline)
+    (%check-stop)
     (let ((budget (persona-max-run-tokens persona)))
       (when (and budget (>= (%run-tokens run) budget))
         (%stop :token-budget)))
@@ -91,6 +103,7 @@ every model response.")
      tool
      :function (lambda (&rest arguments)
                  (%check-deadline)
+                 (%check-stop)
                  (let ((done nil) (result nil) (failure nil))
                    (unwind-protect
                         (handler-bind ((error (lambda (e)

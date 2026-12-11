@@ -165,3 +165,64 @@
         (destructuring-bind (reason . seconds) (bt:join-thread thread)
           (is (eq :daily-budget reason))
           (is (< seconds 5) "a queued run waited ~,1f s" seconds))))))
+
+;;; STOP-WHEN and the persona's slot (#104)
+
+(test a-stopped-run-frees-its-slot
+  (harness:reset-persona-state)
+  (multiple-value-bind (provider calls)
+      (scripted (tool-response "tool-echo" "{\"text\":\"a\"}"
+                               :in 40 :out 10)
+                (text-response "done"))
+    (let* ((askings 0)
+           (p (harness:make-persona
+               :name "t-stop-slot" :max-concurrent 1
+               :tools (list (echo-tool)) :provider provider))
+           (stopped (harness:run-persona
+                     p "first"
+                     :stop-when (lambda ()
+                                  (incf askings)
+                                  (>= askings 2)))))
+      (is (eq :stopped (harness:run-stop-reason stopped)))
+      (is (= 1 (funcall calls)) "the stopped run made ~d requests"
+          (funcall calls))
+      (let ((second (harness:run-persona p "second")))
+        (is (eq :end-turn (harness:run-stop-reason second)))
+        (is (eql 0 (nth-value 2 (harness:persona-usage "t-stop-slot")))
+            "the persona still has a run active")
+        (is (>= (nth-value 0 (harness:persona-usage "t-stop-slot")) 50)
+            "the stopped run's tokens were not counted")))))
+
+(test a-waiting-run-can-be-stopped
+  (harness:reset-persona-state)
+  (let* ((lock (bt:make-lock "t-stop-queue"))
+         (entered (bt:make-semaphore))
+         (holder (harness:make-persona
+                  :name "t-stop-queue" :max-queued 1
+                  :provider (llm:make-mock-provider
+                             :responder (lambda (c)
+                                          (declare (ignore c))
+                                          (bt:signal-semaphore entered)
+                                          (bt:with-lock-held (lock)
+                                            (text-response "held"))))))
+         (queued (harness:make-persona
+                  :name "t-stop-queue" :max-queued 1
+                  :provider (scripted (text-response "never"))))
+         (thread nil))
+    (bt:acquire-lock lock)
+    (unwind-protect
+         (progn
+           (setf thread
+                 (bt:make-thread
+                  (lambda () (harness:run-persona holder "first"))))
+           (is (bt:wait-on-semaphore entered :timeout 10))
+           (let* ((start (get-internal-real-time))
+                  (r (harness:run-persona queued "second"
+                                          :stop-when (lambda () t)))
+                  (seconds (/ (- (get-internal-real-time) start)
+                              internal-time-units-per-second)))
+             (is (eq :stopped (harness:run-stop-reason r)))
+             (is (< seconds 2) "waited ~,1f s in the queue" seconds)
+             (is (eql 0 (waiting-count "t-stop-queue")))))
+      (bt:release-lock lock)
+      (when thread (bt:join-thread thread)))))
