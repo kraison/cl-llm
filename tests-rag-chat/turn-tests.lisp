@@ -132,3 +132,73 @@ queries."
                                store (llm:stored-conversation-id sc))))))))
       (uiop:delete-directory-tree dir :validate t
                                       :if-does-not-exist :ignore))))
+
+;;; STOP-WHEN and ON-RUN (#104)
+
+(defun compactable-sc ()
+  "A conversation with enough turns to compact at a small budget."
+  (let ((sc (llm:make-stored-conversation :owner "ada")))
+    (dotimes (i 6)
+      (llm:record-turn sc (format nil "question number ~d about pumps" i)
+                       (format nil "answer number ~d about pumps" i)))
+    sc))
+
+(defun compacting-chat ()
+  "A rag-chat whose small history budget makes a turn compact."
+  (harness:reset-persona-state)
+  (multiple-value-bind (answer-provider) (recorder "the answer")
+    (multiple-value-bind (rewrite-provider) (recorder "standalone?")
+      (multiple-value-bind (compact-provider) (recorder "SUMMARY-TEXT")
+        (chat:make-rag-chat
+         :answer-persona (persona "t-answer" answer-provider)
+         :rewrite-persona (persona "t-rewrite" rewrite-provider)
+         :compaction-persona (persona "t-compact" compact-provider)
+         :retrieve (retriever (hit "d1" "x"))
+         :history-budget 20)))))
+
+(defun stopped-turn-leaves-store (chat sc step stop-when)
+  "Run a turn of CHAT on SC, stopping in STEP: it must stop with
+:STOPPED and leave SC and a store it was handed exactly as they were."
+  (let* ((dir (uiop:ensure-directory-pathname
+               (format nil "/tmp/cl-llm-rag-chat-~a-~a/"
+                       (get-internal-real-time) (random 1000000))))
+         (store (llm:make-file-conversation-store dir))
+         (before (llm:stored-conversation-to-json sc)))
+    (unwind-protect
+         (let ((turn (chat:rag-chat-turn chat sc "question"
+                                         :store store
+                                         :stop-when stop-when)))
+           (is (eq :stopped (chat:rag-turn-stop-reason turn)))
+           (is (eq :stopped (harness:run-stop-reason
+                             (getf (chat:rag-turn-runs turn) step)))
+               "the ~a run did not stop" step)
+           (is (string= before (llm:stored-conversation-to-json sc))
+               "the stopped turn changed the conversation")
+           (is (null (llm:list-conversations store
+                                             (llm:stored-conversation-owner
+                                              sc)))
+               "the stopped turn saved to the store"))
+      (uiop:delete-directory-tree dir :validate t
+                                      :if-does-not-exist :ignore))))
+
+(test turn-stopped-in-the-rewrite
+  (stopped-turn-leaves-store (chat-with) (sc-with-turn) :rewrite
+                             (lambda () t)))
+
+(test turn-stopped-in-the-answer
+  (stopped-turn-leaves-store (chat-with)
+                             (llm:make-stored-conversation :owner "ada")
+                             :answer (lambda () t)))
+
+(test turn-stopped-in-the-compaction
+  (stopped-turn-leaves-store (compacting-chat) (compactable-sc)
+                             :compaction (lambda () t)))
+
+(test on-run-names-each-run
+  (let ((kinds '()))
+    (chat:rag-chat-turn (compacting-chat) (compactable-sc)
+                        "and the next one?"
+                        :on-run (lambda (kind run)
+                                  (declare (ignore run))
+                                  (push kind kinds)))
+    (is (equal '(:compaction :rewrite :answer) (reverse kinds)))))

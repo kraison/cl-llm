@@ -270,7 +270,11 @@ sources stored with their text (carry-forward on) can be carried."
 
 ;;; The turn
 
-(defun %compact (chat sc note fail)
+(defun %on-start-for (kind on-run)
+  "The ON-START function naming KIND and the run to ON-RUN, or NIL."
+  (and on-run (lambda (run) (funcall on-run kind run))))
+
+(defun %compact (chat sc note fail stop-when on-run)
   (llm:compact-conversation
    sc :budget (chat-history-budget chat)
       :keep-recent (chat-keep-recent chat)
@@ -278,13 +282,16 @@ sources stored with their text (carry-forward on) can be carried."
                    (let ((r (funcall note :compaction
                                      (harness:run-persona
                                       (chat-compaction-persona chat)
-                                      (%summary-input previous messages)))))
+                                      (%summary-input previous messages)
+                                      :stop-when stop-when
+                                      :on-start (%on-start-for
+                                                 :compaction on-run)))))
                      (unless (%ok-p r)
                        (funcall fail (harness:run-stop-reason r)
                                 (harness:run-error r)))
                      (harness:run-text r)))))
 
-(defun %standalone (chat sc question note fail)
+(defun %standalone (chat sc question note fail stop-when on-run)
   "QUESTION as asked when SC has no earlier turns, else the rewrite."
   (if (null (%questions sc))
       question
@@ -292,7 +299,9 @@ sources stored with their text (carry-forward on) can be carried."
                         (harness:run-persona
                          (chat-rewrite-persona chat)
                          (format nil "~a~%Question: ~a"
-                                 (%history-text sc) question)))))
+                                 (%history-text sc) question)
+                         :stop-when stop-when
+                         :on-start (%on-start-for :rewrite on-run)))))
         (unless (%ok-p r)
           (funcall fail (harness:run-stop-reason r) (harness:run-error r)))
         (let ((query (%clean-query (harness:run-text r))))
@@ -300,7 +309,7 @@ sources stored with their text (carry-forward on) can be carried."
             (funcall fail :error "the rewrite model returned no query"))
           query))))
 
-(defun %answer (chat sc question standalone hits note)
+(defun %answer (chat sc question standalone hits note stop-when on-run)
   (let ((turns-p (eq :turns (chat-history chat))))
     (funcall note :answer
              (harness:run-persona
@@ -310,14 +319,20 @@ sources stored with their text (carry-forward on) can be carried."
                              (funcall (chat-assemble chat) hits))
               ;; :TURNS lends a copy of what a model reads; SC itself is
               ;; never handed to the run.
-              :conversation (and turns-p (%lent sc))))))
+              :conversation (and turns-p (%lent sc))
+              :stop-when stop-when
+              :on-start (%on-start-for :answer on-run)))))
 
-(defun rag-chat-turn (chat sc question &key store)
+(defun rag-chat-turn (chat sc question &key store stop-when on-run)
   "Run one turn of CHAT on the stored conversation SC: rewrite QUESTION
 into a standalone one when SC has earlier turns, retrieve with it, and
-answer.  On success the turn is recorded on SC, and saved to STORE when
-given; otherwise SC is left as it was.  Returns a RAG-TURN; never
-signals, whatever a caller's retrieve, filter or assembler does."
+answer.  STOP-WHEN, a function of no arguments, goes to every run of the
+turn.  ON-RUN, a function of (KIND RUN), is called as each run starts,
+KIND being :COMPACTION, :REWRITE or :ANSWER.  On success the turn is
+recorded on SC, and saved to STORE when given; otherwise SC is left as
+it was, and a run stopped with :STOPPED is the turn's stop reason.
+Returns a RAG-TURN; never signals, whatever a caller's retrieve, filter,
+assembler, ON-RUN or STOP-WHEN does."
   (let ((turn (make-instance 'rag-turn))
         (snapshot (%snapshot sc)))
     (block run
@@ -331,8 +346,9 @@ signals, whatever a caller's retrieve, filter or assembler does."
                  run))
         (handler-case
             (progn
-              (%compact chat sc #'note #'fail)
-              (let ((standalone (%standalone chat sc question #'note #'fail)))
+              (%compact chat sc #'note #'fail stop-when on-run)
+              (let ((standalone (%standalone chat sc question #'note #'fail
+                                             stop-when on-run)))
                 (setf (rag-turn-standalone turn) standalone)
                 (let ((hits (%with-carried chat sc standalone
                                            (funcall (chat-retrieve chat)
@@ -340,7 +356,7 @@ signals, whatever a caller's retrieve, filter or assembler does."
                                                     (chat-k chat)))))
                   (setf (rag-turn-hits turn) hits)
                   (let ((r (%answer chat sc question standalone hits
-                                    #'note)))
+                                    #'note stop-when on-run)))
                     (unless (%ok-p r)
                       (fail (harness:run-stop-reason r)
                             (harness:run-error r)))
