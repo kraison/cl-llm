@@ -91,14 +91,10 @@ whose name was declared with DEFINE-CONVERSATION-STORE."))
                                     &key owner)
   (let* ((graph (graph-conversation-store-graph store))
          (gdb:*graph* graph)
-         (vertex (and (llm::%canonical-id-p id)
+         (vertex (and (stringp id)
                       (first (%vertices graph 'cv-id id)))))
     (when (and vertex
-               (or (null owner)
-                   (equal owner
-                          (llm:stored-conversation-owner
-                           (llm:stored-conversation-from-json
-                            (cv-json vertex))))))
+               (or (null owner) (equal owner (cv-owner vertex))))
       (gdb:with-transaction (:graph graph)
         (gdb:mark-deleted vertex))
       t)))

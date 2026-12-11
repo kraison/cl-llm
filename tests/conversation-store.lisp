@@ -177,3 +177,16 @@
         (is (not (null (llm:load-conversation store bob-id))))
         (is (not (null (llm:list-conversations store "bob")))))
       (is (null (llm:delete-conversation store "../x"))))))
+
+(test file-store-delete-an-unreadable-file
+  ;; A file that does not parse can still be removed; with an owner
+  ;; given it cannot be said to be theirs, and stays.
+  (with-temp-dir (dir)
+    (let ((store (llm:make-file-conversation-store dir))
+          (path (merge-pathnames "bad.json" dir)))
+      (with-open-file (s path :direction :output)
+        (write-string "{not json" s))
+      (is (null (llm:delete-conversation store "bad" :owner "ada")))
+      (is (probe-file path))
+      (is (eq t (llm:delete-conversation store "bad")))
+      (is (null (probe-file path))))))

@@ -165,7 +165,12 @@ directory.  For scripts and tests; a server wants a database."))
 
 (defmethod delete-conversation ((store file-conversation-store) id
                                 &key owner)
-  (when (and (%canonical-id-p id)
-             (load-conversation store id :owner owner))
-    (delete-file (%conversation-path store id))
-    t))
+  ;; With no owner asked, a file that does not parse can still go.
+  (when (%canonical-id-p id)
+    (let ((path (%conversation-path store id)))
+      (when (and (probe-file path)
+                 (or (null owner)
+                     (ignore-errors
+                      (load-conversation store id :owner owner))))
+        (delete-file path)
+        t))))
