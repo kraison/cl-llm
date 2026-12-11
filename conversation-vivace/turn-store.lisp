@@ -7,7 +7,8 @@
 
 (defvar *turn-store-hook* nil
   "Tests' window on the store: called with :PART-WRITTEN and the JSON's
-length, and with :PART-READ.  Nothing else observes it.")
+length, with :PART-READ, and with :HEAD-READ when a load has found its
+conversation.  Nothing else observes it.")
 
 (defmacro define-turn-conversation-store (graph-name)
   "Declare the turn store's vertices, edge and indexes in GRAPH-NAME.
@@ -216,13 +217,18 @@ NIL."
 (defmethod llm:load-conversation ((store turn-conversation-store) id
                                   &key owner)
   (let* ((graph (turn-conversation-store-graph store))
-         (gdb:*graph* graph)
-         (vertex (and (stringp id) (%turn-head-vertex store id))))
-    ;; Another owner's is refused before a part is read.
-    (when (and vertex
-               (or (null owner)
-                   (equal (%owner-key owner) (cv-owner vertex))))
-      (%turn-load-vertex store vertex))))
+         (gdb:*graph* graph))
+    ;; Under the lock: a delete or a replace between the head and its
+    ;; parts would answer a conversation emptied of its messages.
+    (bt:with-lock-held ((turn-conversation-store-lock store))
+      (let ((vertex (and (stringp id) (%turn-head-vertex store id))))
+        ;; Another owner's is refused before a part is read.
+        (when (and vertex
+                   (or (null owner)
+                       (equal (%owner-key owner) (cv-owner vertex))))
+          (when *turn-store-hook*
+            (funcall *turn-store-hook* :head-read))
+          (%turn-load-vertex store vertex))))))
 
 (defmethod llm:conversation-summaries ((store turn-conversation-store)
                                        owner)
@@ -240,11 +246,12 @@ NIL."
 
 (defmethod llm:current-conversation ((store turn-conversation-store) owner)
   (let* ((graph (turn-conversation-store-graph store))
-         (gdb:*graph* graph)
-         (vertex (find-if (lambda (v) (cv-current v))
-                          (%turn-head-vertices store owner))))
-    (when vertex
-      (%turn-load-vertex store vertex))))
+         (gdb:*graph* graph))
+    (bt:with-lock-held ((turn-conversation-store-lock store))
+      (let ((vertex (find-if (lambda (v) (cv-current v))
+                             (%turn-head-vertices store owner))))
+        (when vertex
+          (%turn-load-vertex store vertex))))))
 
 (defmethod llm:make-conversation-current ((store turn-conversation-store) sc)
   (let* ((graph (turn-conversation-store-graph store))
@@ -266,14 +273,16 @@ NIL."
 Prefer CONVERSATION-SUMMARIES."
   (let* ((graph (turn-conversation-store-graph store))
          (gdb:*graph* graph))
-    (sort (loop for vertex in (%turn-head-vertices store owner)
-                for sc = (handler-case
-                             (%turn-load-vertex store vertex)
-                           (error (e)
-                             (warn "skipping unreadable conversation ~a: ~a"
-                                   (cv-id vertex) e)
-                             nil))
-                when sc collect sc)
+    (sort (bt:with-lock-held ((turn-conversation-store-lock store))
+            (loop for vertex in (%turn-head-vertices store owner)
+                  for sc = (handler-case
+                               (%turn-load-vertex store vertex)
+                             (error (e)
+                               (warn "skipping unreadable conversation ~
+~a: ~a"
+                                     (cv-id vertex) e)
+                               nil))
+                  when sc collect sc))
           #'> :key #'llm:stored-conversation-updated)))
 
 (defmethod llm:delete-conversation ((store turn-conversation-store) id

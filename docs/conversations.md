@@ -96,16 +96,22 @@ from `list-conversations`, which reads each conversation whole. The
 per-save graph store answers it without reading a message.
 
 **`delete-conversation`** answers NIL when there is no such
-conversation, when the id is not canonical, or when `:owner` is given
-and differs: pass `:owner` whenever the id comes from outside, as for
-`load-conversation`. The file store removes a file that does not parse
+conversation, or when `:owner` is given and differs: pass `:owner`
+whenever the id comes from outside, as for `load-conversation`. The
+file store never takes a path from outside: an id that is not
+canonical finds nothing. It removes a file that does not parse only
 when no owner is asked, since it cannot say whose it is.
 
-**Concurrency.** Neither store serialises writers. A server that may
-save one owner's conversations from two threads at once must hold its
-own lock per owner around `new-conversation`, `save-conversation` and
+**Concurrency.** The file store and the one-vertex graph store do
+not serialise writers. A server that may save one owner's
+conversations from two threads at once must hold its own lock per
+owner around `new-conversation`, `save-conversation` and
 `make-conversation-current`; otherwise two current conversations, or
-two records for one id, are possible. Reads need no lock.
+two records for one id, are possible. Reads need no lock. The
+per-save graph store takes a lock of its own around each write and
+each load (below); `new-conversation` there is still two steps, so
+two threads starting afresh for one owner at once leave one current
+conversation, either's.
 
 Starting afresh never deletes anything: the previous conversation is
 kept, no longer current, and can be loaded and continued. Pass
@@ -233,9 +239,10 @@ data. The system depends on `cl-llm`, `graph-db/core` and
   `current-conversation` read the small vertices; the second then
   loads the one conversation. `list-conversations` loads every one
   whole: correct, and the slow way.
-- **Writers are serialised** by a lock in the store object, so make
-  one store for a graph and share it. Two threads saving one new id
-  make one conversation. (The one-vertex store takes no lock: #92.)
+- **Writes and loads are serialised** by a lock in the store object,
+  so make one store for a graph and share it. Two threads saving one
+  new id make one conversation, and a load is never overtaken by a
+  delete or a replace. (The one-vertex store takes no lock: #92.)
 - **Compaction costs the small vertex only:** the summary and its
   count live there.
 - It borrows the graph and is declared before opening, as above.

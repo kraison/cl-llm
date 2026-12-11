@@ -413,3 +413,119 @@
                      (llm:load-conversation store id))))
           (is (string= (llm:stored-conversation-to-json loaded) back))
           (is (null (search "other-q" back))))))))
+
+(defun %live-parts (graph)
+  "How many part vertices GRAPH holds that are not deleted."
+  (let ((gdb:*graph* graph) (count 0))
+    (gdb:map-vertices (lambda (vertex)
+                        (declare (ignore vertex))
+                        (incf count))
+                      graph :vertex-type 'cv::turn-conversation-part)
+    count))
+
+(test turn-store-two-objects-saved-by-turns
+  ;; X and Y loaded from one id and saved alternately: after each
+  ;; save the store holds exactly the saver's conversation.
+  (with-turn-graph (g)
+    (let* ((store (cv:make-turn-conversation-store g))
+           (sc (llm:new-conversation store "ada"))
+           (id (llm:stored-conversation-id sc)))
+      (llm:record-turn sc "q0" "a0")
+      (llm:save-conversation store sc)
+      (let ((x (llm:load-conversation store id))
+            (y (llm:load-conversation store id)))
+        (loop for n from 1 to 3
+              do (dolist (pair (list (cons x "x") (cons y "y")))
+                   (destructuring-bind (object . name) pair
+                     (llm:record-turn object
+                                      (format nil "~a-q~a" name n)
+                                      (format nil "~a-a~a" name n))
+                     (llm:save-conversation store object)
+                     (is (string=
+                          (llm:stored-conversation-to-json object)
+                          (llm:stored-conversation-to-json
+                           (llm:load-conversation store id)))))))))))
+
+(test turn-store-fewer-messages-alone-replaces
+  ;; As many turns as were saved, fewer messages.
+  (with-turn-graph (g)
+    (let* ((store (cv:make-turn-conversation-store g))
+           (sc (llm:new-conversation store "ada"))
+           (id (llm:stored-conversation-id sc)))
+      (llm:record-turn sc "q1" "a1")
+      (llm:record-turn sc "q2" "a2")
+      (llm:save-conversation store sc)
+      (let ((c (llm:stored-conversation-conversation sc)))
+        (setf (llm:conversation-messages c)
+              (butlast (llm:conversation-messages c) 2)))
+      (llm:save-conversation store sc)
+      (let ((back (llm:load-conversation store id)))
+        (is (= 2 (length (llm:conversation-messages
+                          (llm:stored-conversation-conversation back)))))
+        (is (= 2 (length (llm:stored-conversation-turns back))))))))
+
+(test turn-store-fewer-turns-alone-replaces
+  ;; As many messages as were saved, fewer annotations.
+  (with-turn-graph (g)
+    (let* ((store (cv:make-turn-conversation-store g))
+           (sc (llm:new-conversation store "ada"))
+           (id (llm:stored-conversation-id sc)))
+      (llm:record-turn sc "q1" "a1" (%ann "n" 1))
+      (llm:record-turn sc "q2" "a2" (%ann "n" 2))
+      (llm:save-conversation store sc)
+      (setf (llm:stored-conversation-turns sc)
+            (butlast (llm:stored-conversation-turns sc)))
+      (llm:save-conversation store sc)
+      (let ((back (llm:load-conversation store id)))
+        (is (= 4 (length (llm:conversation-messages
+                          (llm:stored-conversation-conversation back)))))
+        (is (equal '(1) (mapcar (lambda (turn) (gethash "n" turn))
+                                (llm:stored-conversation-turns
+                                 back))))))))
+
+(test turn-store-delete-and-replace-leave-no-part-behind
+  (with-turn-graph (g)
+    (let* ((store (cv:make-turn-conversation-store g))
+           (sc (llm:new-conversation store "ada"))
+           (id (llm:stored-conversation-id sc)))
+      (dotimes (i 3)
+        (llm:record-turn sc "q" "a")
+        (llm:save-conversation store sc))
+      (is (= 3 (%live-parts g)))
+      ;; Another object of the id: one part, the three gone.
+      (llm:save-conversation
+       store (llm:stored-conversation-from-json
+              (llm:stored-conversation-to-json sc)))
+      (is (= 1 (%live-parts g)))
+      (is (eq t (llm:delete-conversation store id)))
+      (is (= 0 (%live-parts g))))))
+
+(test turn-store-a-load-is-whole-beside-a-delete
+  ;; A load that has found its conversation is not overtaken by a
+  ;; delete: it answers the whole conversation, never an emptied one.
+  (with-turn-graph (g)
+    (let* ((store (cv:make-turn-conversation-store g))
+           (sc (llm:new-conversation store "ada"))
+           (id (llm:stored-conversation-id sc))
+           (found (bt:make-semaphore))
+           (deleter nil)
+           (loaded nil))
+      (llm:record-turn sc "q" "a")
+      (llm:save-conversation store sc)
+      (let ((cv::*turn-store-hook*
+              (lambda (event &optional size)
+                (declare (ignore size))
+                (when (eq event :head-read)
+                  (bt:signal-semaphore found)
+                  (sleep 0.5)))))
+        (setf deleter
+              (bt:make-thread
+               (lambda ()
+                 (bt:wait-on-semaphore found :timeout 10)
+                 (llm:delete-conversation store id))))
+        (setf loaded (llm:load-conversation store id)))
+      (bt:join-thread deleter)
+      (is (not (null loaded)))
+      (is (= 2 (length (llm:conversation-messages
+                        (llm:stored-conversation-conversation loaded)))))
+      (is (null (llm:load-conversation store id))))))

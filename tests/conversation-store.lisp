@@ -190,3 +190,17 @@
       (is (probe-file path))
       (is (eq t (llm:delete-conversation store "bad")))
       (is (null (probe-file path))))))
+
+(test file-store-summaries-break-ties-by-id
+  ;; One UPDATED and one CREATED: by id.
+  (with-temp-dir (dir)
+    (let* ((store (llm:make-file-conversation-store dir))
+           (ids '("c-b" "c-a" "c-c")))
+      (dolist (id ids)
+        (let ((sc (llm:make-stored-conversation :owner "ada" :id id)))
+          (setf (llm:stored-conversation-created sc) 100
+                (llm:stored-conversation-updated sc) 200)
+          (llm:save-conversation store sc)))
+      (is (equal '("c-a" "c-b" "c-c")
+                 (mapcar #'llm:conversation-summary-id
+                         (llm:conversation-summaries store "ada")))))))

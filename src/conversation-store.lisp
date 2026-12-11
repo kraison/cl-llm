@@ -20,8 +20,9 @@ newest UPDATED first; ties by CREATED newest first, then by id."))
 
 (defgeneric delete-conversation (store id &key owner)
   (:documentation "Remove ID from STORE.  T when a conversation was
-removed; NIL when there is none, when ID is not canonical, or when
-OWNER is given and differs.  Each store has its own method."))
+removed; NIL when there is none, or when OWNER is given and differs.
+The file store holds no id that is not canonical, and answers NIL for
+one.  Each store has its own method."))
 
 (defgeneric current-conversation (store owner)
   (:documentation "OWNER's current stored conversation, or NIL."))
