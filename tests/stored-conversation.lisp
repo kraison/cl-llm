@@ -302,3 +302,13 @@
           (setf (gethash "payload" part) bad))
       (signals llm:llm-parse-error
         (llm:stored-conversation-from-json (json:to-json object))))))
+
+(test head-and-parts-carry-an-opaque-part
+  "The graph stores' form (#103) is a way in of its own."
+  (let* ((sc (%opaque-stored-conversation))
+         (back (llm:stored-conversation-from-head-and-parts
+                (llm:stored-conversation-head-json sc)
+                (list (llm:stored-conversation-part-json sc))))
+         (json (llm:stored-conversation-to-json back)))
+    (is (string= (llm:stored-conversation-to-json sc) json))
+    (is (search "\"signature\":\"sig-1\"" json))))
