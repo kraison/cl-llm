@@ -13,7 +13,8 @@
     (tool-use-part (+ (length (part-name part))
                       (length (json:to-json (or (part-arguments part)
                                                 (json:jobject))))))
-    (tool-result-part (length (princ-to-string (part-content part))))))
+    (tool-result-part (length (princ-to-string (part-content part))))
+    (opaque-part (length (json:to-json (part-payload part))))))
 
 (defun estimate-tokens (messages)
   "An estimate of the tokens MESSAGES take: their characters divided by
@@ -71,13 +72,27 @@ the new summary.  Never splits a turn.  Returns (values SC COMPACTED-P)."
                 compacted t))))
     (values sc compacted)))
 
+(defun %without-opaque (messages)
+  "MESSAGES without their opaque parts, and without a message that was
+nothing else.  A message that had none is the same object."
+  (loop for m in messages
+        for parts = (message-content m)
+        for kept = (remove-if (lambda (part) (typep part 'opaque-part))
+                              parts)
+        if (= (length kept) (length parts)) collect m
+        else if kept collect (make-message (message-role m) kept)))
+
 (defun conversation-for-model (sc &key (system nil system-p))
   "A fresh LLM:CONVERSATION of what a model reads of SC: the messages
 after the summarized ones, and SYSTEM (default SC's own) followed by
-the running summary.  No provider; SC is unchanged."
+the running summary.  No provider; SC is unchanged.  Under a summary
+the messages go without their opaque parts: a provider binds such a
+part to what came before it (docs/conversations.md, \"Opaque parts\")."
   (let* ((c (stored-conversation-conversation sc))
          (base (if system-p system (conversation-system c)))
-         (summary (stored-conversation-summary sc)))
+         (summary (stored-conversation-summary sc))
+         (messages (nthcdr (stored-conversation-summarized sc)
+                           (conversation-messages c))))
     (make-conversation
      :system (if summary
                  (format nil "~@[~a~%~%~]Summary of the earlier ~
@@ -85,5 +100,6 @@ the running summary.  No provider; SC is unchanged."
                  base)
      :model (conversation-model c)
      :parameters (copy-list (conversation-parameters c))
-     :messages (copy-list (nthcdr (stored-conversation-summarized sc)
-                                  (conversation-messages c))))))
+     :messages (if summary
+                   (%without-opaque messages)
+                   (copy-list messages)))))
