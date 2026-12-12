@@ -135,3 +135,55 @@
     (let ((p (test-anthropic-provider))
           (c (llm:make-conversation :messages (list (llm:make-message :user "hi")))))
       (signals c:llm-parse-error (llm:chat-request p c)))))
+
+;;; Opaque parts (#107)
+
+(defun thinking-reply-fixture ()
+  "A reply of a model that thinks: two blocks the library does not
+read, one of a kind it drops, then text and a tool call."
+  "{\"model\":\"m\",\"stop_reason\":\"tool_use\",\"content\":[
+     {\"type\":\"thinking\",\"thinking\":\"\",\"signature\":\"sig-1\"},
+     {\"type\":\"redacted_thinking\",\"data\":\"blob\"},
+     {\"type\":\"server_tool_use\",\"id\":\"st_1\",\"name\":\"x\"},
+     {\"type\":\"text\",\"text\":\"Looking.\"},
+     {\"type\":\"tool_use\",\"id\":\"tu_1\",\"name\":\"tool-echo\",
+      \"input\":{\"text\":\"hi\"}}]}")
+
+(test anthropic-decode-keeps-thinking-blocks
+  (let* ((p (test-anthropic-provider))
+         (r (llm:decode-response
+             p (json:parse (thinking-reply-fixture))))
+         (parts (llm:response-content r)))
+    (is (equal '(llm:opaque-part llm:opaque-part llm:text-part
+                 llm:tool-use-part)
+               (mapcar #'type-of parts))
+        "in the order they came, the unknown kind dropped")
+    (is (string= "sig-1"
+                 (gethash "signature" (llm:part-payload (first parts)))))
+    (is (string= "blob"
+                 (gethash "data" (llm:part-payload (second parts)))))
+    (is (string= "Looking." (llm:response-text r)))
+    (is (= 1 (length (llm:response-tool-calls r))))))
+
+(test anthropic-encode-opaque-part-as-it-came
+  (let* ((p (test-anthropic-provider))
+         (r (llm:decode-response
+             p (json:parse (thinking-reply-fixture))))
+         (c (llm:make-conversation
+             :messages (list (llm:make-message :user "hi")
+                             (llm:response-message r))))
+         (sent (json:jget (json:parse (llm:encode-request p c))
+                          "messages" 1 "content"))
+         (first (aref sent 0))
+         (second (aref sent 1)))
+    (is (= 4 (length sent)))
+    (is (= 3 (hash-table-count first)))
+    (is (string= "thinking" (gethash "type" first)))
+    (is (equal "" (gethash "thinking" first))
+        "an empty thinking string is sent, not left out")
+    (is (string= "sig-1" (gethash "signature" first)))
+    (is (= 2 (hash-table-count second)))
+    (is (string= "redacted_thinking" (gethash "type" second)))
+    (is (string= "blob" (gethash "data" second)))
+    (is (string= "text" (json:jget sent 2 "type")))
+    (is (string= "tool_use" (json:jget sent 3 "type")))))

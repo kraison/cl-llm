@@ -263,3 +263,42 @@
     (is (typep (llm:stored-conversation-from-head-and-parts
                 head (list part))
                'llm:stored-conversation))))
+
+;;; Opaque parts (#107)
+
+(defun %opaque-stored-conversation ()
+  "A question, and an answer that opens with an opaque part."
+  (let* ((sc (llm:make-stored-conversation :owner "ada"))
+         (c (llm:stored-conversation-conversation sc))
+         (payload (json:parse "{\"type\":\"thinking\",\"thinking\":\"\",
+                                \"signature\":\"sig-1\"}")))
+    (llm:add-message c (llm:make-message :user "hi"))
+    (llm:add-message c (llm:make-message
+                        :assistant (list (llm:make-opaque-part payload)
+                                         (llm:make-text-part "Hello"))))
+    sc))
+
+(test stored-conversation-opaque-part-round-trips
+  (let* ((back (%round-trip (%opaque-stored-conversation)))
+         (parts (llm:message-content
+                 (second (llm:conversation-messages
+                          (llm:stored-conversation-conversation back)))))
+         (read (llm:part-payload (first parts))))
+    (is (typep (first parts) 'llm:opaque-part))
+    (is (= 3 (hash-table-count read)))
+    (is (string= "thinking" (gethash "type" read)))
+    (is (equal "" (gethash "thinking" read)))
+    (is (string= "sig-1" (gethash "signature" read)))
+    (is (string= "Hello" (llm:part-text (second parts))))))
+
+(test stored-conversation-opaque-part-needs-a-payload
+  (dolist (bad '(:absent "a string"))
+    (let* ((object (json:parse (llm:stored-conversation-to-json
+                                (%opaque-stored-conversation))))
+           (part (json:jget object "messages" 1 "content" 0)))
+      (is (string= "opaque" (gethash "type" part)))
+      (if (eq bad :absent)
+          (remhash "payload" part)
+          (setf (gethash "payload" part) bad))
+      (signals llm:llm-parse-error
+        (llm:stored-conversation-from-json (json:to-json object))))))

@@ -70,6 +70,32 @@ convert to and from one JSON object:
   array), rather than failing later in a sort or a compaction.
 - A float parameter comes back as a double-float.
 
+### Opaque parts
+
+A message part is text, a tool call, a tool result, or an
+`opaque-part`: a provider's own block that the library does not read.
+Its `part-payload` is the block's decoded JSON, and it goes back to
+the provider that made it as it came (#107).
+
+The Anthropic provider makes one from each `thinking` and
+`redacted_thinking` block of a reply. A model that thinks signs those
+blocks, and the Messages API expects them back unchanged when the
+assistant's turn is sent again, as a tool loop does. Other block
+types the library does not know are still dropped. The
+OpenAI-compatible provider sends no opaque part.
+
+- **Stored** as `{"type": "opaque", "payload": {...}}`. A reader from
+  before #107 refuses a record that has one: an unknown part type is
+  an `llm-parse-error`, unlike an unknown key.
+- **A JSON null in a payload reads back as false,** as everywhere in
+  the library (`json:parse`). No thinking block carries one.
+- **Left out under a summary.** A thinking block is bound to the
+  system prompt and the messages that came before it, and a summary
+  changes both, so `conversation-for-model` leaves opaque parts out
+  once a summary stands for earlier turns, and leaves out a message
+  that was nothing else. With no summary they go as they are.
+- **A streamed reply has none yet** (#108).
+
 ## Stores
 
 A store keeps an owner's conversations. The protocol is eight generic

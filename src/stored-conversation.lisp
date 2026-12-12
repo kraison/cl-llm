@@ -108,7 +108,8 @@ conversation, and ANNOTATION to its turns.  Returns SC."
     (tool-result-part
      (%object "type" "tool-result" "tool-use-id" (part-tool-use-id part)
               "content" (princ-to-string (part-content part))
-              "error" (if (part-error-p part) t :false)))))
+              "error" (if (part-error-p part) t :false)))
+    (opaque-part (%object "type" "opaque" "payload" (part-payload part)))))
 
 (defun %message->json (message)
   (%object "role" (string-downcase (symbol-name (message-role message)))
@@ -201,6 +202,10 @@ null; anything else signals LLM-PARSE-ERROR naming KEY."
             (%typed object "tool-use-id" #'stringp "a string")
             (%typed object "content" #'stringp "a string" "")
             :errorp (json:jget object "error")))
+          ((equal type "opaque")
+           (make-opaque-part
+            (or (%typed object "payload" #'hash-table-p "an object")
+                (%bad-json "an opaque part has no payload"))))
           (t (%bad-json "unknown message part type ~s" type)))))
 
 (defun %json->message (object)

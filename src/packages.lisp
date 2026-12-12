@@ -80,6 +80,7 @@
    #:part-text #:part-id #:part-name #:part-arguments
    #:part-tool-use-id #:part-content #:part-error-p
    #:make-text-part #:make-tool-use-part #:make-tool-result-part
+   #:opaque-part #:part-payload #:make-opaque-part
    ;; messages and conversations
    #:message #:make-message #:message-role #:message-content
    #:conversation #:make-conversation #:add-message

@@ -32,6 +32,9 @@ optional and must be omitted when unset).")
                 :content (part-content part)
                 :is_error (if (part-error-p part) :true nil)))
 
+(defmethod encode-part ((provider anthropic-provider) (part opaque-part))
+  (part-payload part))
+
 (defun encode-message (provider message)
   (json:jobject :role (string-downcase (symbol-name (message-role message)))
                 :content (map 'vector
@@ -77,6 +80,9 @@ optional and must be omitted when unset).")
        (make-tool-use-part (json:jget payload "id")
                            (json:jget payload "name")
                            (json:jget payload "input")))
+      ;; A tool loop sends these back as they came (#107).
+      ((member type '("thinking" "redacted_thinking") :test #'equal)
+       (make-opaque-part payload))
       (t nil))))
 
 (defun decode-usage (payload)
