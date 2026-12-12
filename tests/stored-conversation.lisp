@@ -312,3 +312,28 @@
          (json (llm:stored-conversation-to-json back)))
     (is (string= (llm:stored-conversation-to-json sc) json))
     (is (search "\"signature\":\"sig-1\"" json))))
+
+;;; Two lines the coverage of #107's changes listed as run one way.
+
+(test stored-conversation-unknown-part-type-refused
+  (let* ((object (json:parse (llm:stored-conversation-to-json
+                              (%opaque-stored-conversation))))
+         (part (json:jget object "messages" 1 "content" 0)))
+    (setf (gethash "type" part) "hologram")
+    (signals llm:llm-parse-error
+      (llm:stored-conversation-from-json (json:to-json object)))))
+
+(test stored-conversation-tool-error-round-trips
+  (let* ((sc (llm:make-stored-conversation :owner "ada"))
+         (c (llm:stored-conversation-conversation sc)))
+    (llm:add-message c (llm:make-message
+                        :user (list (llm:make-tool-result-part
+                                     "t1" "boom" :errorp t)
+                                    (llm:make-tool-result-part
+                                     "t2" "fine"))))
+    (let ((parts (llm:message-content
+                  (first (llm:conversation-messages
+                          (llm:stored-conversation-conversation
+                           (%round-trip sc)))))))
+      (is (eq t (llm:part-error-p (first parts))))
+      (is (null (llm:part-error-p (second parts)))))))
