@@ -458,7 +458,7 @@ def fig_indexer():
 # belief family over the endpoint vector.  Right (x 840): the trace
 # family.
 def fig_memory():
-    f = Fig("f6", 1180, 560,
+    f = Fig("f6", 1180, 574,
             "the memory store: beliefs and decision traces are temporal "
             "claims about endpoints; notes and banners are the sources "
             "they can link to; an endpoint vector embeds an endpoint")
@@ -473,7 +473,7 @@ def fig_memory():
                     "bn-date, bn-text, bn-link"],
                    "scan-banners in capture", w=240, store=True)
     bel = f.entity(420, 60, "CLAIM FAMILY · graph-db/spacetime",
-                   "belief (unary, binary)",
+                   "belief (unary, binary, link)",
                    "producer, subject, relation, start",
                    ["subject: namespace . key",
                     "object: namespace . key (binary)",
@@ -525,8 +525,13 @@ def fig_memory():
     f.text(30, 516, "is a namespace . key pair, such as :digest for a "
            "note's content hash. Left out: the engine's indexes and "
            "constraints on the claim families.", "t3")
-    f.text(30, 530, "Solid: the engine's edges. Dashed: a link by value, "
-           "not an edge.", "t3")
+    f.text(30, 530, "A belief of a relation a host declared a link "
+           "(declare-link-relation), whose object is a thing with a "
+           "node, is itself the edge from its subject's node to its "
+           "object's (belief-link), with", "t3")
+    f.text(30, 544, "every claim slot on the edge. No relation is a "
+           "link until a host declares one. Solid: the engine's "
+           "edges. Dashed: a link by value, not an edge.", "t3")
     return f.svg()
 
 

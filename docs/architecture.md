@@ -1,7 +1,8 @@
 # cl-llm architecture
 
-Drawn from main at 3a672e2, 2026-12-04. Each figure names the files it
-rests on. The figures are SVG files drawn by
+Drawn from main at 3a672e2, 2026-12-04; the memory store's figure
+was brought up to 1be6801 on 2026-12-15 (#110: a belief that is a
+link). Each figure names the files it rests on. The figures are SVG files drawn by
 `docs/architecture/figures.py`, with every box placed by hand, using
 the shared helpers in `svgfig.py` (vendored). When a change alters what
 a figure shows, edit that figure's function, run
@@ -143,15 +144,19 @@ key, with a producer, a standing and two extents, when it held and
 when it was stored. A decision is not a record of its own: it is the
 trace claims that share a decision id. Notes and their banners are
 sources, so a claim about one gets the engine's edge to it; every
-other endpoint is only a namespace and key. An endpoint vector holds
-one endpoint's embedding for one model.
+other endpoint is only a namespace and key. A host can declare a
+relation a link (`declare-link-relation`): a belief of it whose
+object is a thing with a node is then stored as the edge between the
+two things' nodes, a `belief-link`, and read like any other belief.
+An endpoint vector holds one endpoint's embedding for one model.
 
 ![The memory store](architecture/memory.svg)
 
 Left out: the engine's indexes and unique constraints on the claim
 families; the vocabularies (`docs/agent-memory.md` lists them).
 
-*Drawn from:* `memory/schema.lisp`, `memory/write.lisp`,
+*Drawn from:* `memory/schema.lisp`, `memory/links.lisp`,
+`memory/write.lisp`,
 `memory/trace.lisp`, `memory/capture.lisp`, `memory/banners.lisp`,
 `memory/cite.lisp`, `memory/recall.lisp`, and vivace-graph's
 `spacetime/claim.lisp` and `spacetime/link.lisp`.
