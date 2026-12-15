@@ -104,6 +104,10 @@ What to know:
   the classes back from the system directory; `open-scope` and the
   memory image call it. A program that opens a store itself calls it
   first.
+  `tests-memory/link-restart.sh` runs it for real: three processes
+  on one store, the last a fresh one that reads a link and writes
+  another (and, given a checkout from before #110, a store that
+  library wrote).
 - **A store that already holds beliefs.** It opens with `belief`
   declared this way; the engine builds three indexes once at that
   first open. A relation such a store already holds between two
