@@ -9,9 +9,13 @@
 memory-banner sources in GRAPH-NAME.  Returns GRAPH-NAME.  Callable
 from any package: DEF-CLAIM-CLASSES derives its class names from the
 parent symbol's package (kraison/vivace-graph#323), so BELIEF-BINARY
-and friends always live here."
+and friends always live here.  BELIEF and BELIEF-OBJECT are mix-ins:
+a belief is a BELIEF-UNARY or BELIEF-BINARY vertex, or a link, an
+edge under BELIEF-LINK (#110)."
   `(progn
-     (st:def-claim-classes belief ,graph-name :temporal t)
+     ;; :LINKS T: a belief between two things, of a relation declared
+     ;; a link, is the edge between their nodes (#110).
+     (st:def-claim-classes belief ,graph-name :temporal t :links t)
      (st:def-claim-classes trace ,graph-name)
      (st:def-source memory-note ,graph-name
          ((note-name        :type string)
