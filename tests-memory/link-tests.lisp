@@ -317,3 +317,22 @@ store of higher trust."
       (is (equal (list :scope-conflict (mem:claim-cite prior)
                        "memory-private")
                  (mem:decision-report d))))))
+
+;;; --- conclude -----------------------------------------------------------
+
+(test conclude-records-a-link-with-no-node-as-refused
+  "A link whose end has no node is a refused decision with a family of
+its own, not an error out of CONCLUDE, and no belief is written."
+  (with-memory-graph (g)
+    (mem:declare-link-relation "runs")
+    (%things g "a")
+    (let ((d (mem:conclude
+              g (list :belief (%thing "a") "runs" (%thing "nobody")
+                      :standing :observed
+                      :extent (%open-from (%ts "2026-01-01T00:00:00Z")))
+              :producer +p+ :rule "r")))
+      (is (eq :refused (mem:decision-outcome d)))
+      (is (null (mem:decision-claim d)))
+      (is (equal '("endpoint")
+                 (%refused-families g (mem:decision-id d))))
+      (is (null (%beliefs-of g "a" "runs"))))))

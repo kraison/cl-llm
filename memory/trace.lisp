@@ -124,6 +124,10 @@ text is prose, never a printed form (S6b SS5, recon C2)."
                                               series"
                                          (second report-or-condition)
                                          (third report-or-condition)))))
+                    ((typep report-or-condition
+                            'st:unresolved-link-endpoint)
+                     (list (cons "endpoint"
+                                 (princ-to-string report-or-condition))))
                     (t (list (cons "commit"
                                    (princ-to-string
                                     report-or-condition)))))))
@@ -255,6 +259,9 @@ backstops its own store."
                         rule rule-version))
       (gdb:constraint-violation (c)
         ;; The report is advisory (SS2); the commit is the enforcement.
+        (%write-refusal graph id c pairs producer rule rule-version))
+      (st:unresolved-link-endpoint (c)
+        ;; A link whose end has no node (#110).
         (%write-refusal graph id c pairs producer rule rule-version)))))
 
 (defstruct decision-record
