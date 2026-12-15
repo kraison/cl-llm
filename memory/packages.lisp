@@ -14,6 +14,8 @@
    #:define-memory-store #:store-name
    #:belief #:belief-unary #:belief-binary
    #:belief-object #:belief-link
+   #:declare-link-relation #:link-relations
+   #:restore-link-relations
    #:make-belief-unary #:make-belief-binary
    #:trace #:trace-unary #:trace-binary
    #:make-trace-unary #:make-trace-binary

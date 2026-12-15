@@ -107,6 +107,8 @@ store another image left dirty."
           (%env "CL_LLM_MEMORY_PRODUCER"
                 (format nil "claude-code/~(~A~)" (machine-instance))))
     (setf gdb:*system-directory* system)
+    ;; A store that holds a link does not open without its class (#110).
+    (cl-llm.memory:restore-link-relations)
     (setf *clock* (gdb:open-system-clock clock-dir))
     (setf *graph*
           (if (probe-file (concatenate 'string store "schema.dat"))

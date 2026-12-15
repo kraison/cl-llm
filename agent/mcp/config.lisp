@@ -67,6 +67,8 @@ global id registry (GDB:STORE-ID-COLLISION-ERROR)."
   ;; suites run before this one, and nothing after reads the old value.
   (setf gdb:*system-directory* (%dir system-dir))
   (declare-store-schemas (mapcar #'car spec))
+  ;; A store that holds a link does not open without its class (#110).
+  (mem:restore-link-relations)
   (let (clock stores ok)
     (unwind-protect
          (progn
