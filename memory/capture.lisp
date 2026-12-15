@@ -154,7 +154,7 @@ review).  Same producer filter as %CURRENT-PREDECESSOR, so another
 producer's belief is never touched."
   (dolist (c (st:claims-touching graph 'belief :memory-note name
                                  :role :object))
-    (when (and (typep c 'belief-binary)
+    (when (and (typep c 'belief-object)
                (string= "annotates" (st:claim-relation c))
                (string= producer (st:claim-producer c))
                (st:claim-current-p c)

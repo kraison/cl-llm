@@ -80,11 +80,36 @@ relation, so the relation filter is ours."
                        :role :subject)))
 
 (defun %current-predecessor (graph producer subject relation)
-  "The one open, current binary belief on the series, or NIL."
-  (find-if (lambda (c) (and (typep c 'belief-binary)
+  "The one open, current belief with an object on the series -- a
+property vertex or a link -- or NIL."
+  (find-if (lambda (c) (and (typep c 'belief-object)
                             (st:claim-current-p c)
                             (%open-p c)))
            (%series graph producer subject relation)))
+
+(defun %current-holding (graph producer subject relation object)
+  "The open, current belief on the series whose object is OBJECT, or
+NIL: what a many-valued relation already holds of it."
+  (find-if (lambda (c) (and (typep c 'belief-object)
+                            (st:claim-current-p c)
+                            (%open-p c)
+                            (%same-object-p object c)))
+           (%series graph producer subject relation)))
+
+(defvar *ensure-endpoint* nil
+  "NIL, or a function of (GRAPH NAMESPACE KEY) that returns the node
+of the thing so named, making it if its caller may, or NIL when the
+endpoint is no thing of its.  RECORD-BELIEF and RECORD-ABSENCE call it
+for the subject of every belief and for the object of a link relation,
+inside the caller's transaction, so a thing has its node from the
+first belief that names it (#110).  It may signal to refuse the
+write.")
+
+(defun %ensure-endpoints (graph subject relation &optional object)
+  (when *ensure-endpoint*
+    (funcall *ensure-endpoint* graph (car subject) (cdr subject))
+    (when (and object (st:claim-link-class 'belief relation))
+      (funcall *ensure-endpoint* graph (car object) (cdr object)))))
 
 (defun %close-validity (claim before)
   "Close CLAIM's validity 1 ns before BEFORE.  Intervals are closed and
@@ -112,7 +137,7 @@ START: a write at START outdates them (#82), so each loses a line from
 that endpoint's profile."
   (loop for c in (st:claims-touching graph 'belief (car subject)
                                      (cdr subject) :role :subject)
-        when (and (typep c 'belief-binary)
+        when (and (typep c 'belief-object)
                   (string= relation (st:claim-relation c))
                   (string/= producer (st:claim-producer c))
                   (st:claim-current-p c)
@@ -129,7 +154,7 @@ call it BEFORE the retraction -- CLAIM leads only while it is current."
                                      (st:claim-subject-namespace claim)
                                      (st:claim-subject-key claim)
                                      :role :subject :current t)
-        for leader = (and (typep c 'belief-binary)
+        for leader = (and (typep c 'belief-object)
                           (string= (st:claim-relation claim)
                                    (st:claim-relation c))
                           (string/= (st:claim-producer claim)
@@ -143,13 +168,17 @@ call it BEFORE the retraction -- CLAIM leads only while it is current."
 
 (defun record-belief (graph subject relation object
                       &key producer standing (extent (%default-extent))
-                           confidence method rule-version)
+                           confidence method rule-version many)
   "Record that PRODUCER holds SUBJECT RELATION OBJECT, valid over
-EXTENT (default [now, unknown)).  Returns the new BELIEF-BINARY -- or
-the existing one when the same OBJECT is already held (idempotent).  A
+EXTENT (default [now, unknown)).  Returns the new belief -- or the
+existing one when the same OBJECT is already held (idempotent).  A
 different OBJECT currently held is SUPERSEDED: its validity closes just
-before EXTENT's start, and both claims remain.  Never retracts.
-Must run inside the caller's WITH-TRANSACTION."
+before EXTENT's start, and both claims remain.  With MANY the relation
+holds several objects at once: nothing is closed.  Never retracts.
+The belief is a link, the edge between the two things' nodes, when
+RELATION is declared one and OBJECT is a thing (DECLARE-LINK-RELATION);
+otherwise a BELIEF-BINARY.  Must run inside the caller's
+WITH-TRANSACTION."
   (%check-endpoint :subject subject)
   (%check-endpoint :object object)
   (%check-relation relation)
@@ -157,8 +186,13 @@ Must run inside the caller's WITH-TRANSACTION."
   (unless (te:standing-present-p standing)
     (%arg-error :standing standing
                 "a presence standing; absences go through RECORD-ABSENCE"))
+  (%ensure-endpoints graph subject relation object)
   (let ((start (te:bound-earliest (te:extent-start extent)))
-        (pred (%current-predecessor graph producer subject relation)))
+        (pred (if many
+                  (%current-holding graph producer subject relation
+                                    object)
+                  (%current-predecessor graph producer subject
+                                        relation))))
     (when pred
       (cond ((%same-object-p object pred)
              (return-from record-belief pred))
@@ -174,7 +208,9 @@ Must run inside the caller's WITH-TRANSACTION."
     ;; another producer holds that NEW now outdates (#82).
     (let* ((outdated (%outdated-elsewhere graph producer subject relation
                                           start))
-           (new (make-belief-binary
+           ;; The engine stores it as its relation and object say.
+           (new (st:make-claim
+                 'belief
                  :graph graph
                  :subject-namespace (car subject) :subject-key (cdr subject)
                  :relation relation
@@ -238,6 +274,7 @@ the predecessor instead if it was wrong."
   (unless (member standing '(:searched-empty :indeterminate :uncovered))
     (%arg-error :standing standing
                 "one of :searched-empty :indeterminate :uncovered"))
+  (%ensure-endpoints graph subject relation)
   (let ((start (te:bound-earliest (te:extent-start extent)))
         (pred (%current-predecessor graph producer subject relation)))
     (when pred
@@ -278,7 +315,7 @@ RETRACT-CLAIM would silently do nothing."
            (list* (cons (st:claim-subject-namespace claim)
                         (st:claim-subject-key claim))
                   (append
-                   (and (typep claim 'belief-binary)
+                   (and (typep claim 'belief-object)
                         (list (cons (st:claim-object-namespace claim)
                                     (st:claim-object-key claim))))
                    (%outdated-under graph claim)))))

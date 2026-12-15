@@ -141,7 +141,7 @@ series."
            (%outdating (%group-leader group series owner 0) self)))))
 
 (defun %object-key-for-order (claim)
-  (if (typep claim 'belief-binary) (st:claim-object-key claim) ""))
+  (if (typep claim 'belief-object) (st:claim-object-key claim) ""))
 
 (defun %before-p (a b)
   "The order contract: validity start descending, RECORDED-AT descending,

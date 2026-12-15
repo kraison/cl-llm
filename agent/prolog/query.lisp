@@ -49,10 +49,12 @@ the engine's own GRAPH-DB:*QUERY-DEFAULT-LIMIT* (1000, SS8)."
    "Run a read-only Prolog query against one memory store and get rows
 back.  Goals are parenthesised forms over the store's own vertex
 types and slots, e.g. (is-a ?c belief-binary) (node-slot-value ?c
-relation ?r); ?variables become columns, camelCased by the engine
-(?valid-from -> validFrom).  No side effects; bounded in inferences,
-time and rows.  store names which store (default the first); limit
-caps rows."
+relation ?r).  A belief between two things may be stored as the edge
+between them, which that goal does not see: read those with (claimed
+?c ?subject \"relation\" ?object).  ?variables become columns,
+camelCased by the engine (?valid-from -> validFrom).  No side effects;
+bounded in inferences, time and rows.  store names which store
+(default the first); limit caps rows."
    '((text :type string)
      (store :type string :optional t)
      (limit :type integer :optional t))

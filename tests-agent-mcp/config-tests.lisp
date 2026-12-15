@@ -38,6 +38,57 @@ CHECK-SCOPE accepting the pair proves they share the clock."
                    "one clock across the scope"))
           (mcp:close-scope stores clock))))))
 
+;; A kind of thing, so a (:scope-thing . KEY) end has a node (#110).
+(st:def-source scope-thing :cl-llm-memory
+    ((thing-key :initarg :thing-key))
+  :identity     (:namespace :scope-thing :key-slot thing-key)
+  :space        :none
+  :time         :none
+  :attribution  :none
+  :sensitivity  (:class :public)
+  :registration :none
+  :indexed-text :none)
+
+(test a-scope-that-holds-a-link-opens-again
+  "#110: a store that holds a link names the link's class in its
+schema, and the engine refuses to open a store whose classes the image
+lacks.  OPEN-SCOPE restores the link classes first.  The class is
+un-named between the two opens to stand for a fresh image."
+  (with-scratch-root (root)
+    (let ((spec (list (cons :cl-llm-memory (%sub root "main/"))))
+          (class nil))
+      (multiple-value-bind (stores write clock) (%open root spec)
+        (declare (ignore write))
+        (unwind-protect
+             (let ((g (first stores)))
+               (setf class (mem:declare-link-relation "scope-uses"))
+               (gdb:with-transaction (:graph g)
+                 (make-scope-thing :graph g :thing-key "a")
+                 (make-scope-thing :graph g :thing-key "b")
+                 (st:make-claim
+                  'mem:belief :graph g
+                  :subject-namespace :scope-thing :subject-key "a"
+                  :relation "scope-uses"
+                  :object-namespace :scope-thing :object-key "b"
+                  :producer +p+ :standing :asserted
+                  :extent (temporal-extent:make-interval
+                           (temporal-extent:exact-bound
+                            (local-time:now))
+                           (temporal-extent:unknown-bound)
+                           :semantics :validity
+                           :standing :asserted))))
+          (mcp:close-scope stores clock)))
+      (setf (find-class class) nil)
+      (multiple-value-bind (stores write clock) (%open root spec)
+        (declare (ignore write))
+        (unwind-protect
+             (let ((claims (st:claims-touching
+                            (first stores) 'mem:belief :scope-thing "a"
+                            :role :subject)))
+               (is (= 1 (length claims)))
+               (is (typep (first claims) 'mem:belief-link)))
+          (mcp:close-scope stores clock))))))
+
 (test open-scope-names-the-write-store
   (with-scratch-root (root)
     (let ((spec (list (cons :memory-third (%sub root "a/"))

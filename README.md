@@ -259,7 +259,10 @@ superseded*, naming its successor; a belief that was wrong is retracted
 and stays readable as "believed from t1 to t2". Where several agent
 instances share a store, a belief another instance's later belief has
 overtaken is recalled as `outdated-by` it — derived on read, so no
-agent ever rewrites another's claim (kraison/cl-llm#82).
+agent ever rewrites another's claim (kraison/cl-llm#82). A belief
+between two things, of a relation declared a link, is stored as the
+edge between their nodes and read like any other
+(kraison/cl-llm#110; `docs/agent-memory.md`, "Links").
 
 ```lisp
 ;; mem = cl-llm.memory
