@@ -523,7 +523,10 @@ query can walk `belief` and `trace` vertices with generic predicates
 tenant-specific code. Note what `?c` holds above: a **node id**, a
 32-hex string, not a cite. `query` is for walking the graph, not for
 producing evidence — the cites `conclude` and `retract` take come
-from `recall` and `retrieve`, never from a query row. A store outside
+from `recall` and `retrieve`, never from a query row. A belief stored
+as a link between two things is an edge, which `is-a` does not see:
+read it with `(claimed ?c ?subject "relation" ?object)`
+(`docs/agent-memory.md`, "Links"). A store outside
 the scope is an error result. A store's **edge** types are queryable
 by their own functors alongside the engine's (`(is-a ?a belief-binary)
 (cites ?a ?b)`), since vivace-graph#329. Every refusal the

@@ -51,6 +51,69 @@ All three writers run inside *your* transaction; none opens one.
 Arguments are checked before the write, so a keyword relation or a
 missing producer is a `belief-argument-error` naming the argument.
 
+## Links: a belief between two things
+
+A belief whose subject and object are both things can be stored as
+the edge between their nodes, with the whole belief on the edge
+(vivace-graph's link claims, kraison/vivace-graph#630; #110 here).
+Two things have to be true:
+
+- the relation is declared a link, once per image:
+  `(mem:declare-link-relation "has-installed")`;
+- the object is a thing: its namespace has a registered source
+  (`st:def-source`), so the key names a node.
+
+A belief of a link relation whose object is a value stays a
+`belief-binary`, so one relation name can be a link on one subject
+and a value on another. Nothing else changes for the caller:
+
+```lisp
+(gdb:with-transaction (:graph g)
+  (mem:record-belief g '(:host . "h-17") "has-installed"
+                     '(:package . "openssl-3")
+                     :producer "inventory" :standing :observed))
+```
+
+`record-belief` supersedes a link as it supersedes any belief,
+returns the claim already held when the same object is written
+again, and `recall`, the profiles, `claim-cite`, `retract-belief`
+and `conclude` treat it as they treat a property. A walk along the
+relation from the subject's node reaches the object's node, and
+sees the link only while it holds: not retracted, a presence, valid
+now. History is read with `recall`.
+
+What to know:
+
+- **A link's class.** A link is an edge of a class named by its
+  relation, under `belief-link`. `(typep c 'mem:belief-binary)` is
+  false for it; `mem:belief-object` is true of a link and of a
+  property alike, and is what code that wants "a belief with an
+  object" should test.
+- **Both ends need a node.** With no node for an end the engine
+  signals `st:unresolved-link-endpoint`, which `conclude` records as
+  a refused decision under the family `endpoint`. A host that can
+  make a thing's node binds `mem:*ensure-endpoint*` to a function of
+  the graph, a namespace and a key; it is asked for the subject of
+  every belief and for the object of a link, so a property written
+  first also gets its edge to its thing.
+- **Several objects at once.** `:many t` records one more current
+  object beside the others, closing nothing.
+- **Before a store opens.** A store that holds a link names the
+  link's class in its schema, and the engine does not open a store
+  whose classes the image lacks. `mem:restore-link-relations` brings
+  the classes back from the system directory; `open-scope` and the
+  memory image call it. A program that opens a store itself calls it
+  first.
+- **A store that already holds beliefs.** It opens with `belief`
+  declared this way; the engine builds three indexes once at that
+  first open. A relation such a store already holds between two
+  things as vertex beliefs cannot become a link there: its first
+  edge is refused. This library declares none of its own relations
+  links.
+- **Queries.** `(is-a ?c belief-binary)` sees vertices only. A link
+  is read with `(claimed ?c ?subject "has-installed" ?object)`
+  (kraison/vivace-graph#640).
+
 ## Outdated is not wrong
 
 Two axes, deliberately kept apart.
