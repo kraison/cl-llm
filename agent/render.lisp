@@ -68,7 +68,7 @@ the later belief another producer holds on this subject and relation
      "store" (mem:store-name (mem:belief-record-store record))
      "cite" (mem:claim-cite c)
      "relation" (st:claim-relation c)
-     "object" (and (typep c 'mem:belief-binary)
+     "object" (and (typep c 'mem:belief-object)
                    (%endpoint-json (st:claim-object-namespace c)
                                    (st:claim-object-key c)))
      "standing" (%standing (mem:belief-record-standing record))

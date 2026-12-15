@@ -103,3 +103,217 @@ stand for a fresh image."
         (ignore-errors (uiop:delete-directory-tree
                         (pathname d) :validate t
                         :if-does-not-exist :ignore))))))
+
+;;; --- writing a link -----------------------------------------------------
+
+(defun %link (g subject relation object start &rest keys)
+  "RECORD-BELIEF of a link from the thing SUBJECT to the thing OBJECT,
+valid from START, under +P+ unless KEYS say otherwise."
+  (gdb:with-transaction (:graph g)
+    (apply #'mem:record-belief g (%thing subject) relation
+           (%thing object)
+           (append keys
+                   (list :producer +p+ :standing :observed
+                         :extent (%open-from (%ts start)))))))
+
+(defun %walk (g key relation)
+  "The keys a walk along RELATION from the thing KEY reaches now."
+  (let ((from (first (gdb:index-lookup g 'link-thing '(thing-key) key))))
+    (sort (mapcar (lambda (e)
+                    (slot-value (gdb:lookup-vertex (gdb:to e) :graph g)
+                                'thing-key))
+                  (gdb:outgoing-edges
+                   from :graph g
+                   :edge-type (st:claim-link-class 'mem:belief
+                                                   relation)))
+          #'string<)))
+
+(test record-belief-writes-a-link-as-the-edge-between-its-things
+  "A thing object under a link relation is an edge; a value under the
+same relation is a property vertex."
+  (with-memory-graph (g)
+    (mem:declare-link-relation "runs")
+    (%things g "a" "b")
+    (let ((link (%link g "a" "runs" "b" "2026-01-01T00:00:00Z"))
+          (value (gdb:with-transaction (:graph g)
+                   (mem:record-belief
+                    g (%thing "a") "runs" '(:text . "nightly")
+                    :producer "claude-code/other" :standing :observed
+                    :extent (%open-from
+                             (%ts "2026-01-01T00:00:00Z"))))))
+      (is (typep link 'mem:belief-link))
+      (is (typep value 'mem:belief-binary))
+      (is (equal '("b") (%walk g "a" "runs"))))))
+
+(test a-link-is-superseded-as-a-vertex-belief-is
+  "A second object from the same producer closes the first link's
+validity and stands as the one current, open link; both remain."
+  (with-memory-graph (g)
+    (let ((graph-db::*cache-enabled* nil))
+      (mem:declare-link-relation "runs")
+      (%things g "a" "b" "c")
+      (%link g "a" "runs" "b" "2026-01-01T00:00:00Z")
+      (%link g "a" "runs" "c" "2026-02-01T00:00:00Z")
+      (let ((links (%beliefs-of g "a" "runs")))
+        (is (= 2 (length links)))
+        (is (every (lambda (c) (typep c 'mem:belief-link)) links))
+        (is (equal '("c")
+                   (mapcar #'st:claim-object-key
+                           (remove-if-not
+                            (lambda (c)
+                              (cl-llm.memory::%open-p c))
+                            links)))))
+      (is (equal '("c") (%walk g "a" "runs"))))))
+
+(test the-same-link-written-twice-is-the-one-claim
+  (with-memory-graph (g)
+    (let ((graph-db::*cache-enabled* nil))
+      (mem:declare-link-relation "runs")
+      (%things g "a" "b")
+      (let ((first (%link g "a" "runs" "b" "2026-01-01T00:00:00Z"))
+            (again (%link g "a" "runs" "b" "2026-02-01T00:00:00Z")))
+        (is (equalp (gdb:id first) (gdb:id again)))
+        (is (= 1 (length (%beliefs-of g "a" "runs"))))))))
+
+(test a-many-valued-link-keeps-every-object
+  ":MANY T closes no predecessor: each object is one more current
+link, and the same object again is the claim already held."
+  (with-memory-graph (g)
+    (let ((graph-db::*cache-enabled* nil))
+      (mem:declare-link-relation "holds")
+      (%things g "a" "b" "c")
+      (let ((b (%link g "a" "holds" "b" "2026-01-01T00:00:00Z"
+                      :many t)))
+        (%link g "a" "holds" "c" "2026-02-01T00:00:00Z" :many t)
+        (is (equalp (gdb:id b)
+                    (gdb:id (%link g "a" "holds" "b"
+                                   "2026-03-01T00:00:00Z" :many t))))
+        (is (equal '("b" "c") (%walk g "a" "holds")))
+        (is (= 2 (length (%beliefs-of g "a" "holds"))))))))
+
+(test a-link-is-retracted-and-no-longer-walked
+  (with-memory-graph (g)
+    (let ((graph-db::*cache-enabled* nil))
+      (mem:declare-link-relation "runs")
+      (%things g "a" "b")
+      (%link g "a" "runs" "b" "2026-01-01T00:00:00Z")
+      (gdb:with-transaction (:graph g)
+        (mem:retract-belief (first (%beliefs-of g "a" "runs"))))
+      (is (null (%walk g "a" "runs")))
+      (is (equal '(nil)
+                 (mapcar #'st:claim-current-p
+                         (%beliefs-of g "a" "runs")))))))
+
+(test an-absence-closes-a-link-predecessor
+  (with-memory-graph (g)
+    (let ((graph-db::*cache-enabled* nil))
+      (mem:declare-link-relation "runs")
+      (%things g "a" "b")
+      (%link g "a" "runs" "b" "2026-01-01T00:00:00Z")
+      (gdb:with-transaction (:graph g)
+        (mem:record-absence
+         g (%thing "a") "runs" :producer +p+ :standing :searched-empty
+         :extent (te:make-instant
+                  (te:exact-bound (%ts "2026-02-01T00:00:00Z"))
+                  :semantics :validity :standing :asserted)))
+      (is (null (%walk g "a" "runs")))
+      (is (= 2 (length (%beliefs-of g "a" "runs")))))))
+
+(test another-producers-later-link-outdates-the-earlier-one
+  "The cross-producer twin (#82): recall names the later link as what
+outdates the earlier, and gives both their objects."
+  (with-memory-graph (g)
+    (mem:declare-link-relation "runs")
+    (%things g "a" "b" "c")
+    (%link g "a" "runs" "b" "2026-01-01T00:00:00Z" :producer +px+)
+    (%link g "a" "runs" "c" "2026-02-01T00:00:00Z" :producer +py+)
+    (let* ((rs (mem:recall g (%thing "a") :relation "runs"))
+           (b (%verdict rs "b"))
+           (c (%verdict rs "c")))
+      (is (= 2 (length rs)))
+      (is-true (mem:belief-record-outdated-by b))
+      (is (null (mem:belief-record-outdated-by c))))))
+
+;;; --- a thing with no node yet -------------------------------------------
+
+(defun %make-thing-if-none (g namespace key)
+  "An *ENSURE-ENDPOINT* for the tests: the LINK-THING of KEY, made when
+there is none; NIL for any other namespace."
+  (when (eq namespace :link-thing)
+    (or (first (gdb:index-lookup g 'link-thing '(thing-key) key))
+        (make-link-thing :graph g :thing-key key))))
+
+(test a-link-to-a-thing-with-no-node-is-refused-without-a-maker
+  (with-memory-graph (g)
+    (mem:declare-link-relation "runs")
+    (%things g "a")
+    (signals st:unresolved-link-endpoint
+      (%link g "a" "runs" "nobody" "2026-01-01T00:00:00Z"))
+    (is (null (%beliefs-of g "a" "runs")))))
+
+(test the-maker-is-asked-for-both-ends-of-a-link
+  (with-memory-graph (g)
+    (mem:declare-link-relation "runs")
+    (let ((mem:*ensure-endpoint* #'%make-thing-if-none))
+      (%link g "x" "runs" "y" "2026-01-01T00:00:00Z"))
+    (is (equal '("y") (%walk g "x" "runs")))))
+
+(test a-property-written-first-has-its-edge-to-its-thing
+  "The maker is asked for the subject of a belief that is no link, so
+the engine links the property to its thing at the write."
+  (with-memory-graph (g)
+    (let* ((mem:*ensure-endpoint* #'%make-thing-if-none)
+           (claim (gdb:with-transaction (:graph g)
+                    (mem:record-belief
+                     g (%thing "p") "name" '(:text . "web-1")
+                     :producer +p+ :standing :observed))))
+      (is (typep claim 'mem:belief-binary))
+      (is-true (st:claim-endpoint
+                (first (%beliefs-of g "p" "name")) :subject)))))
+
+;;; --- the readers that asked "is this a binary belief?" ------------------
+
+(test a-links-profile-line-names-its-object
+  (with-memory-graph (g)
+    (mem:declare-link-relation "runs")
+    (%things g "a" "b")
+    (%link g "a" "runs" "b" "2026-01-01T00:00:00Z")
+    (is (search "runs link-thing:b"
+                (mem:endpoint-profile g :link-thing "a")))))
+
+(test links-of-one-instant-are-recalled-in-object-order
+  "The order contract's last key is the object's: two links recorded
+in one transaction with one validity start come back by object key."
+  (with-memory-graph (g)
+    (mem:declare-link-relation "runs")
+    (%things g "a" "b" "c")
+    (gdb:with-transaction (:graph g)
+      (dolist (pair (list (cons +px+ "c") (cons +py+ "b")))
+        (mem:record-belief
+         g (%thing "a") "runs" (%thing (cdr pair))
+         :producer (car pair) :standing :observed
+         :extent (%open-from (%ts "2026-01-01T00:00:00Z")))))
+    (is (equal '("b" "c")
+               (mapcar (lambda (r)
+                         (st:claim-object-key
+                          (mem:belief-record-claim r)))
+                       (mem:recall g (%thing "a") :relation "runs"))))))
+
+(test conclude-refuses-a-link-governed-by-a-higher-trust-store
+  "The scope-conflict twin (#50): the governing prior is a link in the
+store of higher trust."
+  (with-two-stores (w p)
+    (mem:declare-link-relation "runs")
+    (%things p "a" "b" "c")
+    (%things w "a" "b" "c")
+    (let* ((prior (%link p "a" "runs" "b" "2026-09-01T08:00:00Z"))
+           (d (mem:conclude
+               w (list :belief (%thing "a") "runs" (%thing "c")
+                       :standing :inferred
+                       :extent (%open-from
+                                (%ts "2026-09-02T08:00:00Z")))
+               :producer +p+ :rule "r" :scope (list p w))))
+      (is (eq :refused (mem:decision-outcome d)))
+      (is (equal (list :scope-conflict (mem:claim-cite prior)
+                       "memory-private")
+                 (mem:decision-report d))))))

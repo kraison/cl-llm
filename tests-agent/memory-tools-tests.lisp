@@ -778,3 +778,37 @@ the write interned, so the read would miss for a second reason."
                (is (= 1 (length records)))
                (is (mem:cite-p (json:jget (elt records 0) "cite")))))
         (when cold (ignore-errors (gdb:close-graph cold)))))))
+
+;;; --- a link (#110) ------------------------------------------------------
+
+;; A kind of thing, so a (:tool-thing . KEY) end has a node.
+(st:def-source tool-thing :cl-llm-memory
+    ((thing-key :initarg :thing-key))
+  :identity     (:namespace :tool-thing :key-slot thing-key)
+  :space        :none
+  :time         :none
+  :attribution  :none
+  :sensitivity  (:class :public)
+  :registration :none
+  :indexed-text :none)
+
+(test recall-gives-a-links-object
+  "A belief stored as a link is recalled with its object, as a
+property is."
+  (with-stores (w p)
+    (declare (ignorable p))
+    (mem:declare-link-relation "tool-runs")
+    (gdb:with-transaction (:graph w)
+      (make-tool-thing :graph w :thing-key "a")
+      (make-tool-thing :graph w :thing-key "b")
+      (mem:record-belief w '(:tool-thing . "a") "tool-runs"
+                         '(:tool-thing . "b")
+                         :producer +p+ :standing :observed))
+    (let* ((tools (agent:make-agent-tools (list w) :producer +p+))
+           (r (%call tools "recall" "subject-namespace" "tool-thing"
+                     "subject-key" "a"))
+           (records (json:jget r "records")))
+      (is (= 1 (length records)))
+      (is (string= "b" (json:jget (elt records 0) "object" "key")))
+      (is (string= "tool-thing"
+                   (json:jget (elt records 0) "object" "namespace"))))))

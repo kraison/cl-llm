@@ -60,7 +60,7 @@ DATE)."
   (let* ((start (%start-instant claim))
          (date (local-time:format-timestring
                 nil start :format '(:year "-" (:month 2) "-" (:day 2))))
-         (object (and (typep claim 'belief-binary)
+         (object (and (typep claim 'belief-object)
                       (format nil " ~(~a~):~a"
                               (st:claim-object-namespace claim)
                               (st:claim-object-key claim)))))

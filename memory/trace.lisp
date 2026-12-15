@@ -168,7 +168,8 @@ default)."
 
 (defun %governing-prior (proposal producer scope)
   "For a (:BELIEF ...) PROPOSAL, (values PRIOR STORE): the current open
-binary claim of the same series, across SCOPE, whose validity start is
+claim with an object of the same series, across SCOPE, whose validity
+start is
 latest but not after the proposal's; the first store in scope order on
 a tie.  NIL for an absence: this cross-store pre-read still ignores it
 (recon C3), though RECORD-ABSENCE now closes a prior in its own series
@@ -181,7 +182,7 @@ inside one store.  Caller holds the snapshots."
             (best nil) (best-store nil))
         (dolist (g scope (values best best-store))
           (dolist (c (%series g producer subject relation))
-            (when (and (typep c 'belief-binary)
+            (when (and (typep c 'belief-object)
                        (st:claim-current-p c)
                        (%open-p c)
                        (not (local-time:timestamp< start
