@@ -281,24 +281,6 @@ the engine links the property to its thing at the write."
     (is (search "runs link-thing:b"
                 (mem:endpoint-profile g :link-thing "a")))))
 
-(test links-of-one-instant-are-recalled-in-object-order
-  "The order contract's last key is the object's: two links recorded
-in one transaction with one validity start come back by object key."
-  (with-memory-graph (g)
-    (mem:declare-link-relation "runs")
-    (%things g "a" "b" "c")
-    (gdb:with-transaction (:graph g)
-      (dolist (pair (list (cons +px+ "c") (cons +py+ "b")))
-        (mem:record-belief
-         g (%thing "a") "runs" (%thing (cdr pair))
-         :producer (car pair) :standing :observed
-         :extent (%open-from (%ts "2026-01-01T00:00:00Z")))))
-    (is (equal '("b" "c")
-               (mapcar (lambda (r)
-                         (st:claim-object-key
-                          (mem:belief-record-claim r)))
-                       (mem:recall g (%thing "a") :relation "runs"))))))
-
 (test conclude-refuses-a-link-governed-by-a-higher-trust-store
   "The scope-conflict twin (#50): the governing prior is a link in the
 store of higher trust."
@@ -336,3 +318,102 @@ its own, not an error out of CONCLUDE, and no belief is written."
       (is (equal '("endpoint")
                  (%refused-families g (mem:decision-id d))))
       (is (null (%beliefs-of g "a" "runs"))))))
+
+;;; --- the endpoints a write touches (#78, #82), for a link ---------------
+
+(defun %untouched-p (g key)
+  "True while the thing KEY's endpoint still holds the vector
+%STORE-VECTOR gave it: a touch clears it."
+  (and (mem:endpoint-vector-value
+        (mem:endpoint-vector-of g :link-thing key))
+       t))
+
+(test another-producers-link-touches-the-object-it-outdates
+  (with-memory-graph (g)
+    (mem:declare-link-relation "runs")
+    (%things g "a" "b" "c")
+    (%link g "a" "runs" "b" "2026-01-01T00:00:00Z" :producer +px+)
+    (%store-vector g (%thing "b"))
+    (is-true (%untouched-p g "b"))
+    (%link g "a" "runs" "c" "2026-02-01T00:00:00Z" :producer +py+)
+    (is-false (%untouched-p g "b"))))
+
+(test retracting-a-link-touches-its-object
+  (with-memory-graph (g)
+    (mem:declare-link-relation "runs")
+    (%things g "a" "b")
+    (%link g "a" "runs" "b" "2026-01-01T00:00:00Z")
+    (%store-vector g (%thing "b"))
+    (gdb:with-transaction (:graph g)
+      (mem:retract-belief (first (%beliefs-of g "a" "runs"))))
+    (is-false (%untouched-p g "b"))))
+
+(test retracting-the-later-link-touches-the-object-it-outdated
+  (with-memory-graph (g)
+    (mem:declare-link-relation "runs")
+    (%things g "a" "b" "c")
+    (%link g "a" "runs" "b" "2026-01-01T00:00:00Z" :producer +px+)
+    (%link g "a" "runs" "c" "2026-02-01T00:00:00Z" :producer +py+)
+    (%store-vector g (%thing "b"))
+    (gdb:with-transaction (:graph g)
+      (mem:retract-belief
+       (find "c" (%beliefs-of g "a" "runs")
+             :key #'st:claim-object-key :test #'string=)))
+    (is-false (%untouched-p g "b"))))
+
+;;; --- recall, again -------------------------------------------------------
+
+(test the-recall-orders-tie-break-reads-a-links-object
+  "The order contract's last key is the object's.  Two facts tie on
+validity start and recorded-at only by accident, so the key is read
+here directly: a link's is its object's key, as a property's is."
+  (with-memory-graph (g)
+    (mem:declare-link-relation "runs")
+    (%things g "a" "b")
+    (let ((link (%link g "a" "runs" "b" "2026-01-01T00:00:00Z")))
+      (is (typep link 'mem:belief-link))
+      (is (equal "b" (cl-llm.memory::%object-key-for-order link))))))
+
+(test recall-at-an-instant-returns-a-link
+  (with-memory-graph (g)
+    (mem:declare-link-relation "runs")
+    (%things g "a" "b" "c")
+    (%link g "a" "runs" "b" "2026-01-01T00:00:00Z")
+    (%link g "a" "runs" "c" "2026-03-01T00:00:00Z")
+    (flet ((at (instant)
+             (mapcar (lambda (r)
+                       (st:claim-object-key (mem:belief-record-claim r)))
+                     (mem:recall g (%thing "a") :relation "runs"
+                                 :at (%ts instant)))))
+      (is (equal '("b") (at "2026-02-01T00:00:00Z")))
+      (is (equal '("c") (at "2026-04-01T00:00:00Z"))))))
+
+;;; --- a predecessor in one form, a successor in the other ----------------
+
+(test a-value-and-a-link-supersede-each-other
+  "One producer's series under one relation: a value, then a thing,
+then a value again.  Each closes the one before, whatever its form."
+  (with-memory-graph (g)
+    (let ((graph-db::*cache-enabled* nil))
+      (mem:declare-link-relation "runs")
+      (%things g "a" "b")
+      (flet ((say (object start)
+               (gdb:with-transaction (:graph g)
+                 (mem:record-belief
+                  g (%thing "a") "runs" object
+                  :producer +p+ :standing :observed
+                  :extent (%open-from (%ts start)))))
+             (open-objects ()
+               (mapcar #'st:claim-object-key
+                       (remove-if-not #'cl-llm.memory::%open-p
+                                      (%beliefs-of g "a" "runs")))))
+        (is (typep (say '(:text . "nightly") "2026-01-01T00:00:00Z")
+                   'mem:belief-binary))
+        (is (typep (say (%thing "b") "2026-02-01T00:00:00Z")
+                   'mem:belief-link))
+        (is (equal '("b") (open-objects)))
+        (is (equal '("b") (%walk g "a" "runs")))
+        (say '(:text . "weekly") "2026-03-01T00:00:00Z")
+        (is (equal '("weekly") (open-objects)))
+        (is (null (%walk g "a" "runs")))
+        (is (= 3 (length (%beliefs-of g "a" "runs"))))))))
