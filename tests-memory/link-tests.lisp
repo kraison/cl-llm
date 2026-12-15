@@ -417,3 +417,63 @@ then a value again.  Each closes the one before, whatever its form."
         (is (equal '("weekly") (open-objects)))
         (is (null (%walk g "a" "runs")))
         (is (= 3 (length (%beliefs-of g "a" "runs"))))))))
+
+;;; --- a belief with no object --------------------------------------------
+
+;; An absence carries no object.  Each reader that asks a belief for
+;; its object asks first whether it has one.
+
+(defun %absence (g key relation)
+  (gdb:with-transaction (:graph g)
+    (mem:record-absence g (%thing key) relation :producer +p+
+                        :standing :searched-empty)))
+
+(test an-absences-order-key-is-empty
+  (with-memory-graph (g)
+    (%things g "a")
+    (let ((absence (%absence g "a" "holds")))
+      (is (typep absence 'mem:belief-unary))
+      (is (equal "" (cl-llm.memory::%object-key-for-order absence))))))
+
+(test an-absences-profile-line-names-no-object
+  (with-memory-graph (g)
+    (%things g "a")
+    (is (search "link-thing:a holds ("
+                (cl-llm.memory::%profile-line (%absence g "a" "holds"))))))
+
+(test a-many-valued-link-is-written-beside-an-absence
+  "An absence still open is on the link's series, and is not what the
+relation already holds of the object."
+  (with-memory-graph (g)
+    (mem:declare-link-relation "holds")
+    (%things g "a" "b")
+    (gdb:with-transaction (:graph g)
+      (mem:record-absence
+       g (%thing "a") "holds" :producer +p+ :standing :searched-empty
+       :extent (%open-from (%ts "2025-06-01T00:00:00Z"))))
+    (is (typep (%link g "a" "holds" "b" "2026-01-01T00:00:00Z" :many t)
+               'mem:belief-link))))
+
+(test an-absence-is-retracted
+  (with-memory-graph (g)
+    (let ((graph-db::*cache-enabled* nil))
+      (%things g "a")
+      (let ((absence (%absence g "a" "holds")))
+        (gdb:with-transaction (:graph g) (mem:retract-belief absence))
+        (is (equal '(nil) (mapcar #'st:claim-current-p
+                                  (%beliefs-of g "a" "holds"))))))))
+
+(test a-retracted-member-of-a-many-valued-link-is-written-again
+  "A many-valued relation holds what is current: a retracted member
+written again is a new claim, not the retracted one."
+  (with-memory-graph (g)
+    (let ((graph-db::*cache-enabled* nil))
+      (mem:declare-link-relation "holds")
+      (%things g "a" "b")
+      (let ((old (%link g "a" "holds" "b" "2026-01-01T00:00:00Z"
+                        :many t)))
+        (gdb:with-transaction (:graph g) (mem:retract-belief old))
+        (let ((new (%link g "a" "holds" "b" "2026-02-01T00:00:00Z"
+                          :many t)))
+          (is (not (equalp (gdb:id old) (gdb:id new))))
+          (is (equal '("b") (%walk g "a" "holds"))))))))
