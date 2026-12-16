@@ -116,11 +116,11 @@
                                          'mem:bn-key "two#2"))))
       (is (search "Stage 5 is NOT" (mem:bn-text node)))
       (is (string= "correction" (mem:bn-kind node)))
-      (is (string= "test-suite-roadmap" (mem:bn-link node)))
+      (is-false (slot-boundp node 'mem:bn-link))
       (is (null (mem:bn-dated-p node)))
       (is (string= "2026-07-10T10:00:00Z" (mem:bn-date node))
           "an undated banner starts at the note's MODIFIED")
-      (is (string= "two" (mem:bn-note node)))
+      (is-false (slot-boundp node 'mem:bn-note))
       (is (= 2 (mem:bn-position node))))
     (let ((node (first (gdb:index-lookup g 'mem:memory-banner
                                          'mem:bn-key "stale#1"))))
@@ -315,6 +315,122 @@ CORRECTION (position 2) is dropped from the file (finding 2, #14 unit
                                  :relation "annotates"))
                "the removed banner's belief is retracted"))
       (uiop:delete-directory-tree (pathname dir) :validate t))))
+
+(defun %bump-modified-and-edit (path old new)
+  "Replace OLD with NEW in PATH and bump the fixture's MODIFIED stamp:
+a body edit at the same MODIFIED would abort the content belief's
+supersession (#111)."
+  (%replace-all-in-file path old new)
+  (%replace-all-in-file path "modified: 2026-07-05T10:00:00Z"
+                        "modified: 2026-07-06T10:00:00Z"))
+
+(defun %banner-link-beliefs (g key &key include-retracted)
+  "The LINKS-TO beliefs of banner KEY (#111)."
+  (mem:recall g (cons :banner key) :relation "links-to"
+              :include-retracted include-retracted))
+
+(test bl-a-link-is-a-belief
+  "A banner's [[name]] is a LINKS-TO belief to the note, not a slot
+(#111, design \"The banner\")."
+  (with-two-stores (g b)
+    (declare (ignore b))
+    (%capture-banners-fixture g)
+    (let ((rs (%banner-link-beliefs g "stale#1")))
+      (is (= 1 (length rs)))
+      (is-true (mem:belief-record-current-p (first rs)))
+      (is (string= "hosts-now"
+                   (st:claim-object-key
+                    (mem:belief-record-claim (first rs))))))
+    (is (null (%banner-link-beliefs g "update#1"))
+        "a banner with no link has no LINKS-TO belief")))
+
+(test bl-the-link-changed
+  "A recapture that changes the link corrects the belief: one current
+LINKS-TO, to the new note (#111)."
+  (let ((dir (%copy-banner-fixture-to-temp)))
+    (unwind-protect
+         (with-two-stores (g b)
+           (declare (ignore b))
+           (mem:capture-memory-dir g dir :producer +p+)
+           (%bump-modified-and-edit (merge-pathnames "stale.md" dir)
+                                    "[[hosts-now]]" "[[hosts-now-2]]")
+           (mem:capture-memory-dir g dir :producer +p+)
+           (let ((rs (%banner-link-beliefs g "stale#1")))
+             (is (= 1 (length rs)))
+             (is (string= "hosts-now-2"
+                          (st:claim-object-key
+                           (mem:belief-record-claim (first rs)))))))
+      (uiop:delete-directory-tree (pathname dir) :validate t))))
+
+(test bl-the-link-removed
+  "Removing the [[name]] from the file retracts the LINKS-TO belief
+(#111)."
+  (let ((dir (%copy-banner-fixture-to-temp)))
+    (unwind-protect
+         (with-two-stores (g b)
+           (declare (ignore b))
+           (mem:capture-memory-dir g dir :producer +p+)
+           (is (= 1 (length (%banner-link-beliefs g "stale#1"))))
+           (%bump-modified-and-edit (merge-pathnames "stale.md" dir)
+                                    "See [[hosts-now]]." "See the site.")
+           (mem:capture-memory-dir g dir :producer +p+)
+           (is (null (%banner-link-beliefs g "stale#1")))
+           (let ((all (%banner-link-beliefs g "stale#1"
+                                            :include-retracted t)))
+             (is (= 1 (length all)))
+             (is-false (mem:belief-record-current-p (first all)))
+             (is-true (mem:belief-record-retracted-at (first all)))))
+      (uiop:delete-directory-tree (pathname dir) :validate t))))
+
+(test bl-the-banner-removed
+  "A banner the file no longer carries loses its LINKS-TO belief with
+its ANNOTATES (#111)."
+  (let ((dir (%copy-banner-fixture-to-temp)))
+    (unwind-protect
+         (with-two-stores (g b)
+           (declare (ignore b))
+           (mem:capture-memory-dir g dir :producer +p+)
+           (is (= 1 (length (%banner-link-beliefs g "superseded#1"))))
+           (%remove-banner-from-file (merge-pathnames "superseded.md" dir)
+                                     1 "2026-07-23T10:00:00Z")
+           (mem:capture-memory-dir g dir :producer +p+)
+           (is (null (%banner-link-beliefs g "superseded#1")))
+           (let ((all (%banner-link-beliefs g "superseded#1"
+                                            :include-retracted t)))
+             (is (= 1 (length all)))
+             (is-false (mem:belief-record-current-p (first all)))))
+      (uiop:delete-directory-tree (pathname dir) :validate t))))
+
+(test bl-a-link-to-a-missing-note
+  "A [[name]] naming no note in the store still writes its belief, by
+key: the capture succeeds (#111)."
+  (let ((dir (%copy-banner-fixture-to-temp)))
+    (unwind-protect
+         (with-two-stores (g b)
+           (declare (ignore b))
+           (mem:capture-memory-dir g dir :producer +p+)
+           (%bump-modified-and-edit (merge-pathnames "stale.md" dir)
+                                    "[[hosts-now]]" "[[no-such-note]]")
+           (finishes (mem:capture-memory-dir g dir :producer +p+))
+           (is (null (mem:recall g '(:memory-note . "no-such-note"))))
+           (let ((rs (%banner-link-beliefs g "stale#1")))
+             (is (= 1 (length rs)))
+             (is (string= "no-such-note"
+                          (st:claim-object-key
+                           (mem:belief-record-claim (first rs)))))))
+      (uiop:delete-directory-tree (pathname dir) :validate t))))
+
+(test bl-the-slots-are-not-written
+  "A new banner leaves BN-NOTE and BN-LINK unbound; the schema keeps
+them for a store written before this (#111)."
+  (with-two-stores (g b)
+    (declare (ignore b))
+    (%capture-banners-fixture g)
+    (dolist (key '("stale#1" "update#1"))
+      (let ((node (first (gdb:index-lookup g 'mem:memory-banner
+                                           'mem:bn-key key))))
+        (is-false (slot-boundp node 'mem:bn-note))
+        (is-false (slot-boundp node 'mem:bn-link))))))
 
 (defun %banner-golden-path ()
   (asdf:system-relative-pathname :cl-llm "tests-memory/golden/banners.sexp"))
