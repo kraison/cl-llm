@@ -90,14 +90,14 @@ model is that a relationship between records is an edge (the ruling of
 - A banner with a link: one current `links-to` belief to the note; the
   link removed from the file: retracted; the banner removed: retracted;
   a correction of the link: the series' correction path.
-- `banner-listing` gives the same rows as before for the fixtures.
-- The golden capture file gains the `links-to` beliefs.
+- `banner-listing` gives the same rows as before: its golden
+  (`tests-memory/golden/banners.sexp`) does not change, nor does the
+  capture golden, which lists only `content` beliefs.
 
 ## Documents
 
 `docs/agent-memory.md` (the endpoint index and banners),
-`docs/architecture.md`'s memory figure, the CHANGELOG if the repo keeps
-one, and the issue.
+`docs/architecture.md`'s memory figure, and the issue.
 
 ## Calls I made
 
