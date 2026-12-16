@@ -153,10 +153,113 @@ entries die with their transaction.")
                          (make-hash-table :test 'equal)))))
       (setf (gethash (cons graph endpoint) set) t))))
 
+(defun %vector-of-edges (vertex graph)
+  "VERTEX's live VECTOR-OF edges in GRAPH (#111)."
+  (remove-if #'gdb:deleted-p
+             (gdb:outgoing-edges vertex :graph graph
+                                 :edge-type 'vector-of)))
+
+(defun endpoint-vector-node (vertex &key (graph (gdb::node-graph vertex)))
+  "The node VERTEX's live VECTOR-OF edge ends at, or NIL: the thing
+the vector describes, one hop from a search hit (#111).  NODE-GRAPH is
+internal to the engine, as RESOLVE-NODE-GRAPH is."
+  (let ((edge (first (%vector-of-edges vertex graph))))
+    (and edge (gdb:lookup-vertex (gdb:to edge) :graph graph))))
+
+;; Weak on the key: a closed store's lock dies with it.  #-SBCL as
+;; *TOUCHED-IN-TRANSACTION* above -- SBCL is this project's only target.
+(defvar *sweep-locks*
+  (make-hash-table :test 'eq #+sbcl :weakness #+sbcl :key)
+  "GRAPH -> its LINK-ENDPOINT-VECTORS lock, one per graph as the
+engine's %SWEEP-LOCK: two calls must not both pass the write step's
+re-check and write one edge twice (#111, kraison/vivace-graph#646).")
+
+(defvar *sweep-locks-lock* (bt:make-lock "link-endpoint-vectors locks")
+  "Guards *SWEEP-LOCKS*' get-or-make.")
+
+(defun %sweep-lock (graph)
+  "GRAPH's LINK-ENDPOINT-VECTORS lock, made on first use."
+  (bt:with-lock-held (*sweep-locks-lock*)
+    (or (gethash graph *sweep-locks*)
+        (setf (gethash graph *sweep-locks*)
+              (bt:make-lock "link-endpoint-vectors")))))
+
+(defun %sweep-candidates (graph limit)
+  "The (vector-id . node-id) pairs LINK-ENDPOINT-VECTORS may write in
+GRAPH, under one read snapshot so only ids leave it, and whether the
+scan stopped at a further linkable vector past LIMIT (#111).  A vector
+whose endpoint ST:SOURCE-NODE finds no node for is not collected."
+  (gdb:with-read-snapshot (graph)
+    (let ((pairs '()) (n 0) (more nil))
+      (block scan
+        (gdb:map-vertices
+         (lambda (ev)
+           (unless (%vector-of-edges ev graph)
+             (let ((node (st:source-node graph (ev-namespace ev)
+                                        (ev-key ev))))
+               (when node
+                 (cond ((and limit (>= n limit))
+                        (setf more t)
+                        (return-from scan))
+                       (t
+                        (push (cons (gdb:id ev) (gdb:id node)) pairs)
+                        (incf n)))))))
+         graph :vertex-type 'endpoint-vector))
+      (values (nreverse pairs) more))))
+
+(defun link-endpoint-vectors (graph &key limit)
+  "Give every live ENDPOINT-VECTOR of GRAPH that has no live VECTOR-OF
+edge and whose endpoint ST:SOURCE-NODE finds an edge to its node, at
+most LIMIT of them; => (values LINKED MORE-P).  The scan keeps
+(vector-id . node-id) under a read snapshot and one short transaction
+re-checks each pair and writes the edges -- the write transaction's
+read set is bounded by LIMIT, not the store, so a concurrent belief
+writer never conflicts with the scan and the engine's retry re-runs
+only the write (LINK-CLAIM-ENDPOINTS' shape, kraison/vivace-graph#646).
+A vector whose endpoint has no node -- a value endpoint, an
+unregistered namespace, an ambiguous one -- is not collected, so a
+caller looping until a call links nothing cannot stall on it; the scan
+stops at the first linkable vector past LIMIT, and MORE-P is true only
+then, when a further linkable vector exists (#111).  A per-graph lock
+around both steps keeps two calls from both passing the re-check and
+writing one edge twice.  Signals BELIEF-ARGUMENT-ERROR inside an open
+transaction: call it between transactions.  For a vector made before
+its thing's node, a namespace given a source later, and the migration."
+  (when gdb:*transaction*
+    (%arg-error :transaction gdb:*transaction*
+                "call LINK-ENDPOINT-VECTORS between transactions"))
+  (bt:with-lock-held ((%sweep-lock graph))
+    (multiple-value-bind (pairs more)
+        (%sweep-candidates graph limit)
+      ;; Counted inside the body: the engine re-runs a body whose
+      ;; commit failed validation (SS4.3 step 2).
+      (values (if pairs
+                  (gdb:with-transaction (:graph graph)
+                    (let ((linked 0))
+                      (dolist (pair pairs linked)
+                        (let ((ev (gdb:lookup-vertex (car pair)
+                                                     :graph graph))
+                              (node (gdb:lookup-vertex (cdr pair)
+                                                       :graph graph)))
+                          (when (and ev node
+                                     (not (gdb:deleted-p ev))
+                                     (not (gdb:deleted-p node))
+                                     (null (%vector-of-edges ev graph)))
+                            (make-vector-of :graph graph :from ev
+                                            :to node)
+                            (incf linked))))))
+                  0)
+              more))))
+
 (defun touch-endpoints (graph endpoints)
   "Clear the vector of every live ENDPOINT-VECTOR of every (NAMESPACE
 . KEY) in ENDPOINTS, creating one when none exists; each endpoint
-handled once per transaction per GRAPH.  Every live vertex is COPY'd
+handled once per transaction per GRAPH.  A new vector gets its
+VECTOR-OF edge to its thing's node, when ST:SOURCE-NODE finds one; a
+value endpoint, an ambiguous one or no node writes none and the write
+goes on (#111).  A vector it only clears keeps its node id and so its
+edge; one without an edge is left for LINK-ENDPOINT-VECTORS, since a
+probe here would cost every belief write.  Every live vertex is COPY'd
 and SAVE'd even when it already holds no vector: GDB:SAVE records a
 TX-UPDATE unconditionally, and that write set entry is the only thing
 a concurrent drain's commit validates against.  Without it a
@@ -176,6 +279,10 @@ transaction (SS4.2).  Never embeds."
               (let ((c (gdb:copy ev)))
                 (setf (embedding c) nil (ev-model c) "")
                 (gdb:save c)))
-            (make-endpoint-vector :graph graph
-                                  :ev-namespace (car ep) :ev-key (cdr ep)
-                                  :ev-model ""))))))
+            (let ((ev (make-endpoint-vector :graph graph
+                                            :ev-namespace (car ep)
+                                            :ev-key (cdr ep)
+                                            :ev-model "")))
+              (let ((node (st:source-node graph (car ep) (cdr ep))))
+                (when node
+                  (make-vector-of :graph graph :from ev :to node)))))))))

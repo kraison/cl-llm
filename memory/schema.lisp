@@ -65,6 +65,9 @@ edge under BELIEF-LINK (#110)."
        ,graph-name)
      (gdb:def-index endpoint-vector (ev-namespace ev-key) ,graph-name
        :name ev-endpoint-index)
+     ;; #111: a vector's edge to its thing's node.  A value endpoint
+     ;; has no node and keeps its keys only.
+     (gdb:def-edge vector-of () () ,graph-name)
      ',graph-name))
 
 (define-memory-store :cl-llm-memory)

@@ -31,6 +31,8 @@
    #:current-beliefs #:endpoint-profile #:*profile-cap*
    #:endpoint-vector-of #:endpoint-vector-value #:endpoint-dirty-p
    #:touch-endpoints
+   ;; a vector's edge to its thing (#111)
+   #:vector-of #:link-endpoint-vectors #:endpoint-vector-node
    ;; the semantic index (#78)
    #:nearest-endpoints #:dirty-endpoints #:materialise-endpoint-vectors
    #:*materialise-batch*
