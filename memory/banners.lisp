@@ -115,10 +115,14 @@ object key of the banner's current LINKS-TO belief, NIL without one
                      for node = (first (gdb:index-lookup
                                         graph 'memory-banner
                                         'bn-key key))
-                     for link = (first (st:claims-touching
-                                        graph 'belief :banner key
-                                        :role :subject
-                                        :relation "links-to" :current t))
+                     ;; The open one: a superseded link stays
+                     ;; current with its validity closed (#111).
+                     for link = (find-if #'%open-p
+                                         (st:claims-touching
+                                          graph 'belief :banner key
+                                          :role :subject
+                                          :relation "links-to"
+                                          :current t))
                      collect (list name (banner-position b)
                                    (and node (bn-kind node))
                                    (and node (bn-dated-p node)

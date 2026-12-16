@@ -362,6 +362,35 @@ LINKS-TO, to the new note (#111)."
                            (mem:belief-record-claim (first rs)))))))
       (uiop:delete-directory-tree (pathname dir) :validate t))))
 
+(test bl-a-re-dated-link-lists-the-new-note
+  "A banner re-dated later with a new link supersedes its LINKS-TO: the
+old one stays current with its validity closed, and BANNER-LISTING
+lists the new note (#111)."
+  (let ((dir (%copy-banner-fixture-to-temp)))
+    (unwind-protect
+         (with-two-stores (g b)
+           (declare (ignore b))
+           (mem:capture-memory-dir g dir :producer +p+)
+           (let ((path (merge-pathnames "stale.md" dir)))
+             (%replace-all-in-file path "written 2026-07-05"
+                                   "written 2026-07-20")
+             (%bump-modified-and-edit path "[[hosts-now]]"
+                                      "[[hosts-later]]"))
+           (mem:capture-memory-dir g dir :producer +p+)
+           ;; RECALL gives the series' history, newest first.
+           (let ((rs (%banner-link-beliefs g "stale#1")))
+             (is (= 2 (length rs)))
+             (is (string= "hosts-later"
+                          (st:claim-object-key
+                           (mem:belief-record-claim (first rs)))))
+             (is-true (mem:belief-record-current-p (first rs)))
+             (is-false (mem:belief-record-current-p (second rs))))
+           (let ((row (find-if (lambda (r) (and (string= "stale" (first r))
+                                                (eql 1 (second r))))
+                               (mem:banner-listing g dir))))
+             (is (string= "hosts-later" (fifth row)))))
+      (uiop:delete-directory-tree (pathname dir) :validate t))))
+
 (test bl-the-link-removed
   "Removing the [[name]] from the file retracts the LINKS-TO belief
 (#111)."
