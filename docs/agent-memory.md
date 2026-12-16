@@ -260,6 +260,23 @@ against beliefs it no longer holds; with no embedder configured the
 lexical-only (spec 2026-09-10-semantic-memory-indexing-design SS2,
 SS4.2).
 
+An endpoint vector names its endpoint by `ev-namespace` and `ev-key`,
+and since #111 a vector whose endpoint is a thing also has a
+`vector-of` edge to the thing's node, so a search hit reaches the thing
+and its links in one hop (`endpoint-vector-node`). `touch-endpoints`
+writes the edge when it makes the vector, finding the node with the
+engine's `source-node` in the writer's transaction; a value endpoint
+(text, an instant, a score) has no node and keeps its keys only, and an
+ambiguous endpoint or one with no node yet writes no edge and the
+belief write goes on. A vector it only clears keeps its edge. The rest
+-- a vector made before its thing's node, a namespace given a source
+later, a store written before #111 -- are linked by
+`link-endpoint-vectors graph :limit n`, which returns `(values linked
+more-p)`: it collects under a read snapshot, writes in one short
+transaction, must be called between transactions, and never collects
+an endpoint with no node, so a loop that stops when a call links
+nothing cannot stall (as the engine's `link-claim-endpoints`).
+
 Cross-producer currency adds two touches to that set (#82), because a
 belief can leave a profile without anyone writing to it:
 
@@ -641,10 +658,13 @@ matches `UPDATED`.
 
 Capture (`%capture-banner`, `memory/capture.lisp`, spec §4) turns each
 scanned banner into a `memory-banner` source node — `bn-key`
-(`"<note>#<position>"`), `bn-note`, `bn-position`, `bn-kind`,
-`bn-date` (RFC 3339, the banner's own date or the note's `modified`
-stamp when undated), `bn-dated-p`, `bn-link`, `bn-text` — and one
-`annotates` belief:
+(`"<note>#<position>"`), `bn-position`, `bn-kind`, `bn-date` (RFC
+3339, the banner's own date or the note's `modified` stamp when
+undated), `bn-dated-p`, `bn-text` — and one `annotates` belief. Since
+#111 the node no longer names its note or its link by key: `bn-note`
+and `bn-link` are not written or read (they stay in the schema until
+the store's migration removes them, so an older store still opens),
+and the link is a belief of its own, below.
 
 ```
 (:banner . "<note>#<n>") --annotates--> (:memory-note . name)
@@ -658,6 +678,19 @@ superseding another's. A reader reaches a note's banners the other
 way round, through the claims touching it as *object* — `recall
 (:memory-note . name)` for the note's own beliefs, or
 `claims-touching :role :either` to include what points at it.
+
+A banner that carries a link writes it as a belief too (#111):
+
+```
+(:banner . "<note>#<n>") --links-to--> (:memory-note . link)
+```
+
+with `method` the banner's kind and the banner's extent, through the
+same `%assert-from-file` as `annotates`, so a changed link supersedes
+or corrects as `superseded-by` does below. A banner that has lost its
+link, or that the file no longer carries, has its producer's current
+`links-to` retracted. A link to a note the store does not hold is
+written key-only, and the engine links it when the note arrives.
 
 A `SUPERSEDED` or `STALE` banner that carries a link additionally
 writes `(:memory-note . name) --superseded-by--> (:memory-note .
@@ -704,7 +737,8 @@ only, no banner nodes or claims.
 `banner-listing` renders a directory's banners as capture-and-diff
 rows — per note in name order, per banner in position order,
 `(note position kind date link text-digest dated-p)` — diffed against
-`tests-memory/golden/banners.sexp` in the test suite.
+`tests-memory/golden/banners.sexp` in the test suite. The link column
+is the object of the banner's current `links-to` belief (#111).
 
 ## Running a memory image
 

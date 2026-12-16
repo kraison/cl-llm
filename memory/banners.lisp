@@ -102,7 +102,9 @@ next blank line."
   "The deterministic shape capture-and-diff compares (SS4): per note in
 name order, per banner in position order, (NOTE POSITION KIND DATE
 LINK TEXT-DIGEST DATED-P); DATE is NIL when the banner took the note's
-stamp, as CAPTURE-LISTING does for an unstamped note."
+stamp, as CAPTURE-LISTING does for an unstamped note.  LINK is the
+object key of the banner's current LINKS-TO belief, NIL without one
+(#111)."
   (loop for path in (%note-files dir)
         for fm = (read-frontmatter path)
         for name = (or (getf fm :name) (pathname-name path))
@@ -113,12 +115,19 @@ stamp, as CAPTURE-LISTING does for an unstamped note."
                      for node = (first (gdb:index-lookup
                                         graph 'memory-banner
                                         'bn-key key))
+                     ;; The open one: a superseded link stays
+                     ;; current with its validity closed (#111).
+                     for link = (find-if #'%open-p
+                                         (st:claims-touching
+                                          graph 'belief :banner key
+                                          :role :subject
+                                          :relation "links-to"
+                                          :current t))
                      collect (list name (banner-position b)
                                    (and node (bn-kind node))
                                    (and node (bn-dated-p node)
                                         (bn-date node))
-                                   (and node
-                                        (plusp (length (bn-link node)))
-                                        (bn-link node))
+                                   (and link
+                                        (st:claim-object-key link))
                                    (and node (body-digest (bn-text node)))
                                    (and node (bn-dated-p node))))))
