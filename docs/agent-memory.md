@@ -667,7 +667,8 @@ schema in #112. A store written before #112 opens with
 `:if-migration-pending :migrate` and a `:migration-backup` directory
 (the banner step drops those stored entries), then
 `(gdb:migrate-store graph)` on a thread of its own links the vectors; a
-fresh store needs nothing.
+fresh store needs nothing.  `tests-memory/migrate-across-versions.sh`
+proves that upgrade on a store the library before #111 wrote.
 
 ```
 (:banner . "<note>#<n>") --annotates--> (:memory-note . name)
