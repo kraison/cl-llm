@@ -347,3 +347,30 @@ writes none (#112, review focus 5)."
     (let ((ev (mem:endpoint-vector-of g :memory-note "plain")))
       (is (= 1 (length (%mig-vector-edges g ev)))
           "a second run leaves one edge"))))
+
+(test mig-vectors-in-batches
+  "More unlinked vectors than LIMIT are all linked, one call a batch
+(#112)."
+  (with-two-stores (g b)
+    (declare (ignore b))
+    (dolist (name '("one" "two" "three"))
+      (gdb:with-transaction (:graph g)
+        (mem:record-belief g (cons :memory-note name) "is"
+                           '(:value . "1")
+                           :producer +p+ :standing :observed
+                           :extent (%open-from
+                                    (%ts "2026-01-01T00:00:00Z")))))
+    (gdb:with-transaction (:graph g)
+      (dolist (name '("one" "two" "three"))
+        (mem::make-memory-note :graph g :note-name name
+                               :note-description "" :note-type ""
+                               :note-modified "2026-01-01T00:00:00Z"
+                               :note-body "")))
+    (multiple-value-bind (done counts)
+        (mem::link-all-endpoint-vectors g :limit 1)
+      (is-true done)
+      (is (= 3 (getf counts :vectors))))
+    (dolist (name '("one" "two" "three"))
+      (let ((ev (mem:endpoint-vector-of g :memory-note name)))
+        (is (= 1 (length (%mig-vector-edges g ev))) "~a linked" name)))
+    (is-false (mem::endpoint-vectors-pending-p g))))
