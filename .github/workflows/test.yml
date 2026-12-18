@@ -96,7 +96,7 @@ jobs:
           LINK_RESTART_REGISTRY="$D/vivace-graph:$D/cl-temporal-extent:$D/cl-mcp:$D/opsis" \
             tests-memory/link-restart.sh
 
-      - name: a store from before #111 migrates across versions
+      - name: "a store from before #111 migrates across versions"
         # Two images on one scratch store, the first from the library
         # before #111 and the engine of its day (#112).
         run: |
