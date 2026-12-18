@@ -2,9 +2,11 @@
 
 Drawn from main at 3a672e2, 2026-12-04; the memory store's figure
 was brought up to 1be6801 on 2026-12-15 (#110: a belief that is a
-link), and to the `memory-key-slots-111` branch on 2026-12-16 (#111: an
+link), to the `memory-key-slots-111` branch on 2026-12-16 (#111: an
 endpoint vector's `vector-of` edge; a banner's note and link as
-beliefs). Each figure names the files it rests on. The figures are SVG files drawn by
+beliefs), and to the `store-migration-112` branch on 2026-12-18
+(#112: the banner's `bn-note` and `bn-link` slots gone). Each figure
+names the files it rests on. The figures are SVG files drawn by
 `docs/architecture/figures.py`, with every box placed by hand, using
 the shared helpers in `svgfig.py` (vendored). When a change alters what
 a figure shows, edit that figure's function, run

@@ -470,8 +470,7 @@ def fig_memory():
     ban = f.entity(40, 280, "SOURCE · memory/schema.lisp", "memory-banner",
                    "bn-key: <note>#<position>",
                    ["bn-position, bn-kind",
-                    "bn-date, bn-text",
-                    "bn-note, bn-link: unused"],
+                    "bn-date, bn-text"],
                    "scan-banners in capture", w=240, store=True)
     bel = f.entity(420, 60, "CLAIM FAMILY · graph-db/spacetime",
                    "belief (unary, binary, link)",
@@ -506,10 +505,13 @@ def fig_memory():
     f.edge([(bel["x"], y), (330, y), (330, ban["row"](0)),
             (ban["r"], ban["row"](0))])
     f.label(336, 250, "subject-of, object-of")
-    # a vector's edge to its thing's node, any source (#111)
+    # a vector's edge to its thing's node, any source (#111); the
+    # elbow at x 300 lifts it into the banner box, inside the
+    # subject-of line's x 330 (#112 made the box a row shorter)
     y = ev["row"](0)
-    f.edge([(ev["x"], y), (ban["r"], y)])
-    f.label(350, y - 6, "vector-of", "middle")
+    f.edge([(ev["x"], y), (300, y), (300, ban["row"](1)),
+            (ban["r"], ban["row"](1))])
+    f.label(360, y - 6, "vector-of", "middle")
     # links by value
     y = tr["row"](2)
     f.edge([(tr["x"], y), (bel["r"], y)], "soft")
