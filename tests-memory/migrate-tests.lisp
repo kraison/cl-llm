@@ -212,6 +212,26 @@ and no banner keeps an entry (#112)."
           (is (null (%stored-entry node "BN-NOTE")))
           (is (null (%stored-entry node "BN-LINK"))))))))
 
+(test mig-a-drop-that-keeps-its-entries-signals
+  "A drop that leaves the entries fails the step, by batch and at the
+end, instead of spinning or reporting done (#112)."
+  (with-two-stores (g b)
+    (declare (ignore b))
+    (%capture-banners-fixture g)
+    (dolist (key '("stale#1" "update#1"))
+      (%store-banner-entries g key '(("BN-NOTE" . "n")
+                                     ("BN-LINK" . "l"))))
+    (let ((old (fdefinition 'gdb:drop-stored-slots)))
+      (unwind-protect
+           (progn
+             (setf (fdefinition 'gdb:drop-stored-slots)
+                   (lambda (node names &key graph)
+                     (declare (ignore names graph))
+                     node))
+             (signals error (mem::move-banner-links g :limit 1))
+             (signals error (mem::move-banner-links g)))
+        (setf (fdefinition 'gdb:drop-stored-slots) old)))))
+
 (test mig-a-banner-without-entries-counts-zero
   "A banner with no stored entries counts zero for the link, not an
 error (#112)."

@@ -85,14 +85,17 @@ entries counts 0 (#112)."
   "Move every banner of GRAPH that holds a stored BN-NOTE or BN-LINK
 entry, LIMIT a transaction: write the LINKS-TO the banner's text names
 and drop both entries.  All batches in this one call, as the engine's
-own step does; a batch that moves no banner ends the run, so it
-cannot spin on one it fails to change (#112).
+own step does.  Signals an error when a drop leaves its entries, so
+the open fails instead of spinning or recording the step done (#112).
 => (values t (list :banners N :links M))."
-  (let ((banners 0) (links 0))
+  (let ((banners 0) (links 0) (last-ids nil))
     (loop
       (multiple-value-bind (ids more)
           (%stored-banner-ids graph limit)
         (when (null ids) (return))
+        (when (equalp ids last-ids)
+          (%banners-kept-entries ids))
+        (setf last-ids ids)
         ;; Counted in the body, summed after it: the engine re-runs a
         ;; body whose commit failed validation (as LINK-ENDPOINT-VECTORS).
         (destructuring-bind (moved . written)
@@ -104,10 +107,18 @@ cannot spin on one it fails to change (#112).
                     (incf written w)
                     (when moved-p (incf moved))))))
           (incf banners moved)
-          (incf links written)
-          (when (zerop moved) (return)))
+          (incf links written))
         (unless more (return))))
+    (let ((left (%stored-banner-ids graph limit)))
+      (when left (%banners-kept-entries left)))
     (values t (list :banners banners :links links))))
+
+(defun %banners-kept-entries (ids)
+  "Signal that the banners IDS still hold a stored entry after their
+drop (#112)."
+  (error "cl-llm.memory/banner-links: ~d banner~:p still hold BN-NOTE ~
+or BN-LINK after the drop, first ~a"
+         (length ids) (first ids)))
 
 (defun endpoint-vectors-pending-p (graph)
   "True when GRAPH holds a live endpoint vector that has no VECTOR-OF
