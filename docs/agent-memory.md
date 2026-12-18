@@ -661,10 +661,14 @@ scanned banner into a `memory-banner` source node — `bn-key`
 (`"<note>#<position>"`), `bn-position`, `bn-kind`, `bn-date` (RFC
 3339, the banner's own date or the note's `modified` stamp when
 undated), `bn-dated-p`, `bn-text` — and one `annotates` belief. Since
-#111 the node no longer names its note or its link by key: `bn-note`
-and `bn-link` are not written or read (they stay in the schema until
-the store's migration removes them, so an older store still opens),
-and the link is a belief of its own, below.
+#111 the node no longer names its note or its link by key: the link
+is a belief of its own, below, and `bn-note` and `bn-link` left the
+schema in #112. A store written before #112 opens with
+`:if-migration-pending :migrate` and a `:migration-backup` directory
+(the banner step drops those stored entries), then
+`(gdb:migrate-store graph)` on a thread of its own links the vectors; a
+fresh store needs nothing.  `tests-memory/migrate-across-versions.sh`
+proves that upgrade on a store the library before #111 wrote.
 
 ```
 (:banner . "<note>#<n>") --annotates--> (:memory-note . name)

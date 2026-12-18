@@ -16,6 +16,10 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The store migration test archives a commit from before
+          # #111, which a shallow clone would not hold (#112).
+          fetch-depth: 0
       - name: engine deps at branch head
         # cl-llm's claims tests now track vivace-graph EXPERIMENT
         # (decided 2026-09-01; the floor pin failed against tests
@@ -91,3 +95,11 @@ jobs:
           D="$HOME/ci-deps-cl-llm"
           LINK_RESTART_REGISTRY="$D/vivace-graph:$D/cl-temporal-extent:$D/cl-mcp:$D/opsis" \
             tests-memory/link-restart.sh
+
+      - name: a store from before #111 migrates across versions
+        # Two images on one scratch store, the first from the library
+        # before #111 and the engine of its day (#112).
+        run: |
+          D="$HOME/ci-deps-cl-llm"
+          MIGRATE_REGISTRY="$D/vivace-graph:$D/cl-temporal-extent" \
+            tests-memory/migrate-across-versions.sh

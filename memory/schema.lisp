@@ -32,12 +32,10 @@ edge under BELIEF-LINK (#110)."
        :indexed-text (:text-fn note-body))
      (st:def-source memory-banner ,graph-name
          ((bn-key      :type string)
-          (bn-note     :type string)
           (bn-position :type integer)
           (bn-kind     :type string)
           (bn-date     :type string)
           (bn-dated-p  :type boolean)
-          (bn-link     :type string)
           (bn-text     :type string))
        :identity     (:namespace :banner :key-slot bn-key)
        :space        :none

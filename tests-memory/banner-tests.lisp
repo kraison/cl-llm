@@ -116,11 +116,11 @@
                                          'mem:bn-key "two#2"))))
       (is (search "Stage 5 is NOT" (mem:bn-text node)))
       (is (string= "correction" (mem:bn-kind node)))
-      (is-false (slot-boundp node 'mem:bn-link))
+      (is (null (%stored-entry node "BN-LINK")))
       (is (null (mem:bn-dated-p node)))
       (is (string= "2026-07-10T10:00:00Z" (mem:bn-date node))
           "an undated banner starts at the note's MODIFIED")
-      (is-false (slot-boundp node 'mem:bn-note))
+      (is (null (%stored-entry node "BN-NOTE")))
       (is (= 2 (mem:bn-position node))))
     (let ((node (first (gdb:index-lookup g 'mem:memory-banner
                                          'mem:bn-key "stale#1"))))
@@ -450,16 +450,15 @@ key: the capture succeeds (#111)."
       (uiop:delete-directory-tree (pathname dir) :validate t))))
 
 (test bl-the-slots-are-not-written
-  "A new banner leaves BN-NOTE and BN-LINK unbound; the schema keeps
-them for a store written before this (#111)."
+  "A new banner stores no BN-NOTE or BN-LINK entry (#111, #112)."
   (with-two-stores (g b)
     (declare (ignore b))
     (%capture-banners-fixture g)
     (dolist (key '("stale#1" "update#1"))
       (let ((node (first (gdb:index-lookup g 'mem:memory-banner
                                            'mem:bn-key key))))
-        (is-false (slot-boundp node 'mem:bn-note))
-        (is-false (slot-boundp node 'mem:bn-link))))))
+        (is (null (%stored-entry node "BN-NOTE")))
+        (is (null (%stored-entry node "BN-LINK")))))))
 
 (defun %banner-golden-path ()
   (asdf:system-relative-pathname :cl-llm "tests-memory/golden/banners.sexp"))

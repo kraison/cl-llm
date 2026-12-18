@@ -233,7 +233,8 @@
                (:file "capture")
                (:file "banners")
                (:file "cite")
-               (:file "trace"))
+               (:file "trace")
+               (:file "migrate"))
   ;; The test-op link: without it TEST-SYSTEM is a silent no-op
   ;; (docs/ci.md, kraison/cl-llm#26).
   :in-order-to ((test-op (test-op "cl-llm/memory/tests"))))
@@ -259,7 +260,8 @@
                (:file "scope-tests")
                (:file "banner-tests")
                (:file "link-tests")
-               (:file "vector-edge-tests"))
+               (:file "vector-edge-tests")
+               (:file "migrate-tests"))
   :perform (test-op (op c)
              (unless (symbol-call :fiveam :run! :cl-llm-memory)
                (error "cl-llm/memory suite failed."))))

@@ -2,9 +2,11 @@
 
 Drawn from main at 3a672e2, 2026-12-04; the memory store's figure
 was brought up to 1be6801 on 2026-12-15 (#110: a belief that is a
-link), and to the `memory-key-slots-111` branch on 2026-12-16 (#111: an
+link), to the `memory-key-slots-111` branch on 2026-12-16 (#111: an
 endpoint vector's `vector-of` edge; a banner's note and link as
-beliefs). Each figure names the files it rests on. The figures are SVG files drawn by
+beliefs), and to the `store-migration-112` branch on 2026-12-18
+(#112: the banner's `bn-note` and `bn-link` slots gone). Each figure
+names the files it rests on. The figures are SVG files drawn by
 `docs/architecture/figures.py`, with every box placed by hand, using
 the shared helpers in `svgfig.py` (vendored). When a change alters what
 a figure shows, edit that figure's function, run
@@ -154,7 +156,10 @@ An endpoint vector holds one endpoint's embedding for one model, and
 when the endpoint is a source, a `vector-of` edge to its node (#111).
 A banner names its note and its link only through its `annotates` and
 `links-to` beliefs; its `bn-note` and `bn-link` slots are no longer
-written.
+written. A store written before #112 opens with `:if-migration-pending
+:migrate` and a `:migration-backup` directory, then
+`(gdb:migrate-store graph)` on a thread of its own links the vectors; a
+fresh store needs nothing.
 
 ![The memory store](architecture/memory.svg)
 

@@ -21,8 +21,8 @@
    #:make-trace-unary #:make-trace-binary
    #:memory-note #:note-name #:note-description #:note-type
    #:note-modified #:note-body
-   #:memory-banner #:make-memory-banner #:bn-key #:bn-note
-   #:bn-position #:bn-kind #:bn-date #:bn-dated-p #:bn-link #:bn-text
+   #:memory-banner #:make-memory-banner #:bn-key
+   #:bn-position #:bn-kind #:bn-date #:bn-dated-p #:bn-text
    ;; write
    #:record-belief #:record-absence #:retract-belief
    #:belief-argument-error #:belief-successor-before-predecessor

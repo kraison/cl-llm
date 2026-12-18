@@ -17,7 +17,10 @@ The agent/prolog suite's guard runs on `graph-db/query` (#44).  The
 agent/mcp suite's process tests spawn the solo server
 (`scripts/run-memory-mcp.sh`) as a child SBCL; the tests build its
 `CL_LLM_ASDF_REGISTRY` from the trees the parent image loaded, so the
-child sees the same engine and libraries in CI and locally.
+child sees the same engine and libraries in CI and locally.  The last
+step runs `tests-memory/migrate-across-versions.sh` (#112): the
+library and engine at two pinned older commits write a store, and
+this checkout migrates it, so the checkout needs its full history.
 Verdicts land in sitrep's mirror via the checks leg
 (kraison/sitrep#42).
 
