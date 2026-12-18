@@ -14,8 +14,40 @@ there is none, or when OWNER is given and differs."))
 (defgeneric list-conversations (store owner)
   (:documentation "OWNER's stored conversations, newest UPDATED first."))
 
+(defgeneric conversation-summaries (store owner)
+  (:documentation "OWNER's conversations as CONVERSATION-SUMMARYs,
+newest UPDATED first; ties by CREATED newest first, then by id."))
+
+(defgeneric delete-conversation (store id &key owner)
+  (:documentation "Remove ID from STORE.  T when a conversation was
+removed; NIL when there is none, or when OWNER is given and differs.
+The file store holds no id that is not canonical, and answers NIL for
+one.  Each store has its own method."))
+
 (defgeneric current-conversation (store owner)
   (:documentation "OWNER's current stored conversation, or NIL."))
+
+;;; What a store lists: no messages, no annotations, only enough to
+;;; choose one.
+
+(defclass conversation-summary ()
+  ((id :initarg :id :reader conversation-summary-id)
+   (title :initarg :title :initform nil :reader conversation-summary-title)
+   (created :initarg :created :initform 0
+            :reader conversation-summary-created)
+   (updated :initarg :updated :initform 0
+            :reader conversation-summary-updated)
+   (current-p :initarg :current-p :initform nil
+              :reader conversation-summary-current-p)
+   (turns :initarg :turns :initform 0 :reader conversation-summary-turns
+          :documentation "The count of turn annotations."))
+  (:documentation "A conversation as a store lists it."))
+
+(defun make-conversation-summary (&key id title created updated current-p
+                                       turns)
+  (make-instance 'conversation-summary
+                 :id id :title title :created created :updated updated
+                 :current-p current-p :turns turns))
 
 (defgeneric make-conversation-current (store sc)
   (:documentation "Make SC its owner's current conversation and every
@@ -31,6 +63,31 @@ current; the previous current one is kept, no longer current."))
 (defmethod current-conversation (store owner)
   (find-if #'stored-conversation-current-p
            (list-conversations store owner)))
+
+(defun conversation-summary-before-p (a b)
+  "A is listed before B: newest UPDATED, then newest CREATED, then id.
+The order CONVERSATION-SUMMARIES answers in, for a store's own method."
+  (let ((ua (conversation-summary-updated a))
+        (ub (conversation-summary-updated b)))
+    (cond ((/= ua ub) (> ua ub))
+          ((/= (conversation-summary-created a)
+               (conversation-summary-created b))
+           (> (conversation-summary-created a)
+              (conversation-summary-created b)))
+          (t (string< (conversation-summary-id a)
+                      (conversation-summary-id b))))))
+
+(defmethod conversation-summaries (store owner)
+  (sort (mapcar (lambda (sc)
+                  (make-conversation-summary
+                   :id (stored-conversation-id sc)
+                   :title (stored-conversation-title sc)
+                   :created (stored-conversation-created sc)
+                   :updated (stored-conversation-updated sc)
+                   :current-p (and (stored-conversation-current-p sc) t)
+                   :turns (length (stored-conversation-turns sc))))
+                (copy-list (list-conversations store owner)))
+        #'conversation-summary-before-p))
 
 (defmethod make-conversation-current (store sc)
   (let ((id (stored-conversation-id sc)))
@@ -107,3 +164,15 @@ directory.  For scripts and tests; a server wants a database."))
         (error (e)
           (warn "skipping unreadable conversation file ~a: ~a" path e))))
     (sort found #'> :key #'stored-conversation-updated)))
+
+(defmethod delete-conversation ((store file-conversation-store) id
+                                &key owner)
+  ;; With no owner asked, a file that does not parse can still go.
+  (when (%canonical-id-p id)
+    (let ((path (%conversation-path store id)))
+      (when (and (probe-file path)
+                 (or (null owner)
+                     (ignore-errors
+                      (load-conversation store id :owner owner))))
+        (delete-file path)
+        t))))

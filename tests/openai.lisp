@@ -470,3 +470,19 @@ not NIL."
     (is (null (llm:response-reasoning
                (make-instance 'llm:response
                               :content (list (llm:make-text-part "x"))))))))
+
+(test openai-encode-leaves-out-an-opaque-part
+  "#107: another provider's block is not this one's to send."
+  (let* ((p (test-openai-provider))
+         (payload (json:parse
+                   "{\"type\":\"thinking\",\"signature\":\"sig-1\"}"))
+         (c (llm:make-conversation
+             :messages
+             (list (llm:make-message :user "hi")
+                   (llm:make-message
+                    :assistant (list (llm:make-opaque-part payload)
+                                     (llm:make-text-part "Hello"))))))
+         (raw (llm:encode-request p c)))
+    (is (string= "Hello"
+                 (json:jget (json:parse raw) "messages" 1 "content")))
+    (is (null (search "sig-1" raw)))))

@@ -13,6 +13,9 @@
    ;; schema
    #:define-memory-store #:store-name
    #:belief #:belief-unary #:belief-binary
+   #:belief-object #:belief-link
+   #:declare-link-relation #:link-relations
+   #:restore-link-relations #:*ensure-endpoint*
    #:make-belief-unary #:make-belief-binary
    #:trace #:trace-unary #:trace-binary
    #:make-trace-unary #:make-trace-binary
@@ -28,6 +31,8 @@
    #:current-beliefs #:endpoint-profile #:*profile-cap*
    #:endpoint-vector-of #:endpoint-vector-value #:endpoint-dirty-p
    #:touch-endpoints
+   ;; a vector's edge to its thing (#111)
+   #:vector-of #:link-endpoint-vectors #:endpoint-vector-node
    ;; the semantic index (#78)
    #:nearest-endpoints #:dirty-endpoints #:materialise-endpoint-vectors
    #:*materialise-batch*

@@ -129,3 +129,65 @@ terminating compaction would call it."))
                     (when (> (incf calls) 3) (error '%looped))
                     "S")
        :budget 1 :block 0))))
+
+;;; Opaque parts (#107)
+
+(defun %opaque-part ()
+  (llm:make-opaque-part
+   (json:parse "{\"type\":\"thinking\",\"signature\":\"sig-1\"}")))
+
+(defun %opaque-turns-sc ()
+  "Two plain turns, then one whose answer opens with an opaque part,
+one whose answer is nothing else, and a plain one."
+  (let* ((sc (%turns-sc 2))
+         (c (llm:stored-conversation-conversation sc)))
+    (flet ((add (role content)
+             (llm:add-message c (llm:make-message role content))))
+      (add :user "Q3")
+      (add :assistant (list (%opaque-part) (llm:make-text-part "A3")))
+      (add :user "Q4")
+      (add :assistant (list (%opaque-part)))
+      (add :user "Q5")
+      (add :assistant "A5"))
+    sc))
+
+(test estimate-tokens-counts-an-opaque-part
+  (let* ((llm:*chars-per-token* 4)
+         (part (%opaque-part))
+         (chars (length (json:to-json (llm:part-payload part)))))
+    (is (< 20 chars))
+    (is (= (ceiling chars 4)
+           (llm:estimate-tokens
+            (list (llm:make-message :assistant (list part))))))))
+
+(test conversation-for-model-keeps-opaque-parts-with-no-summary
+  (let ((sc (%opaque-turns-sc)))
+    (is (equal (%messages sc)
+               (llm:conversation-messages
+                (llm:conversation-for-model sc))))))
+
+(test conversation-for-model-drops-opaque-parts-under-a-summary
+  (let* ((sc (%opaque-turns-sc))
+         (before (copy-list (%messages sc)))
+         (parts-before (mapcar #'llm:message-content before)))
+    (setf (llm:stored-conversation-summary sc) "S"
+          (llm:stored-conversation-summarized sc) 4)
+    (let ((read (llm:conversation-messages
+                 (llm:conversation-for-model sc))))
+      ;; Q3, A3 without its opaque part, Q4, Q5, A5: the answer that
+      ;; was nothing else is left out.
+      (is (= 5 (length read)))
+      (is (notany (lambda (m)
+                    (some (lambda (part) (typep part 'llm:opaque-part))
+                          (llm:message-content m)))
+                  read))
+      (is (eq (nth 4 before) (nth 0 read)) "a plain message is itself")
+      (is (eq :assistant (llm:message-role (nth 1 read))))
+      (is (equal '("A3") (mapcar #'llm:part-text
+                                 (llm:message-content (nth 1 read)))))
+      (is (eq (nth 6 before) (nth 2 read)))
+      (is (eq (nth 8 before) (nth 3 read)))
+      (is (eq (nth 9 before) (nth 4 read))))
+    (is (equal before (%messages sc)) "the stored record changed")
+    (is (equal parts-before (mapcar #'llm:message-content (%messages sc)))
+        "a stored message lost a part")))

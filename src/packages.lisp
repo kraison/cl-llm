@@ -80,6 +80,7 @@
    #:part-text #:part-id #:part-name #:part-arguments
    #:part-tool-use-id #:part-content #:part-error-p
    #:make-text-part #:make-tool-use-part #:make-tool-result-part
+   #:opaque-part #:part-payload #:make-opaque-part
    ;; messages and conversations
    #:message #:make-message #:message-role #:message-content
    #:conversation #:make-conversation #:add-message
@@ -99,6 +100,7 @@
    #:chat-request #:stream-request
    ;; tools
    #:tool #:deftool #:make-tool #:find-tool #:register-tool #:unregister-tool
+   #:make-schema-tool
    #:tool-name #:tool-description #:tool-schema #:tool-function #:copy-tool
    #:encode-tool #:call-tool
    ;; facade
@@ -119,11 +121,20 @@
    #:stored-conversation-updated #:stored-conversation-conversation
    #:stored-conversation-summary #:stored-conversation-summarized
    #:stored-conversation-turns #:stored-conversation-current-p
+   #:stored-conversation-store-mark
    #:stored-conversation-to-json #:stored-conversation-from-json
+   #:stored-conversation-head-json #:stored-conversation-part-json
+   #:stored-conversation-from-head-and-parts
    #:record-turn
    ;; the conversation store protocol (#89)
    #:new-conversation #:load-conversation #:save-conversation
    #:list-conversations #:current-conversation #:make-conversation-current
+   #:conversation-summaries #:delete-conversation
+   #:conversation-summary #:make-conversation-summary
+   #:conversation-summary-before-p
+   #:conversation-summary-id #:conversation-summary-title
+   #:conversation-summary-created #:conversation-summary-updated
+   #:conversation-summary-current-p #:conversation-summary-turns
    #:file-conversation-store #:make-file-conversation-store
    ;; compaction (#89)
    #:*chars-per-token* #:estimate-tokens #:compact-conversation

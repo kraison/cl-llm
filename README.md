@@ -106,6 +106,26 @@ The JSON schema is derived from the lambda list:
 
 Types: `string`, `integer`, `number`, `boolean`, `(list <type>)`.
 
+`make-tool` builds the same kind of tool from a closure, unregistered.
+For arguments a lambda list cannot say (an array of objects, an object
+inside an object), `make-schema-tool` takes the JSON Schema itself, as
+a hash table, and a function of one argument, the decoded arguments:
+
+```lisp
+(cl-llm:make-schema-tool
+ 'record-lines "Record the order's lines."
+ (cl-llm.json:parse "{\"type\":\"object\",\"required\":[\"lines\"],
+   \"properties\":{\"lines\":{\"type\":\"array\",\"items\":
+     {\"type\":\"object\",\"required\":[\"item\",\"count\"],
+      \"properties\":{\"item\":{\"type\":\"string\"},
+                      \"count\":{\"type\":\"integer\"}}}}}}")
+ (lambda (arguments)
+   (length (cl-llm.json:jget arguments "lines"))))
+```
+
+The provider holds the model to the schema; the function still treats
+what it is handed as untrusted.
+
 The tool loop runs automatically and is bounded by `*max-tool-turns*` (default
 8), so a runaway loop is impossible rather than merely unlikely.
 
@@ -244,7 +264,10 @@ superseded*, naming its successor; a belief that was wrong is retracted
 and stays readable as "believed from t1 to t2". Where several agent
 instances share a store, a belief another instance's later belief has
 overtaken is recalled as `outdated-by` it — derived on read, so no
-agent ever rewrites another's claim (kraison/cl-llm#82).
+agent ever rewrites another's claim (kraison/cl-llm#82). A belief
+between two things, of a relation declared a link, is stored as the
+edge between their nodes and read like any other
+(kraison/cl-llm#110; `docs/agent-memory.md`, "Links").
 
 ```lisp
 ;; mem = cl-llm.memory
@@ -514,6 +537,60 @@ streaming, skipped unless the base URL is set. With
 `CL_LLM_LIVE` unset or `0`, every live test skips via FiveAM's `skip` — no
 network call is attempted and no key is required, so contributors without
 credentials are never blocked.
+
+### Coverage
+
+Before handing over a change, read its coverage: which of the lines it
+changed no test ran, and which branches went one way only (#102).
+`tests/coverage.sh` runs the offline suites under SBCL's sb-cover, in
+three images: `ci` (the ten suites CI runs), `eval` (`cl-llm/eval`
+and `cl-llm/rag/eval`) and `vivace` (`cl-llm/rag/vivace`, alone, so
+its buffer pool is the first graph's). Name the dependency trees as
+CI does (`docs/ci.md`); the script puts this checkout first and
+switches Quicklisp's `local-projects` off:
+
+```sh
+CL_LLM_ASDF_REGISTRY=<engine>:<cl-temporal-extent>:<cl-mcp>:<opsis> \
+  tests/coverage.sh [ci|eval|vivace]...
+tests/coverage-report.py summary DIR
+tests/coverage-report.py changed DIR BASE [--forms]
+```
+
+On a 30-core Linux server the three took 6 minutes, 8 the first
+time, when the dependencies are compiled into the cache. Reports go
+to `$COVER_DIR` (default `${TMPDIR:-/tmp}/cl-llm-coverage`), one
+directory a group, each with `cover-index.html` at its top. `summary`
+prints each group's table, worst branch coverage first. `changed`
+lists, on the lines this branch changed in the library's source
+directories since it left BASE, the forms no suite ran and the
+branches taken one way only, reading the three reports together. Each
+line it lists gets a test, or a reason in the handoff. A branch mark's
+text is the part of its form no inner mark covers, so it may be a
+comment or a piece of a string: read the form around it. Two runs can
+differ where a test's timing picks the path: two runs on 2026-12-11
+differed only in one sort's tie-break (#105). This repository's
+systems are compiled afresh in every run, into a FASL cache of their
+own (`$COVER_CACHE`, default `~/.cache/cl-llm-coverage`). CI
+publishes the report nightly (`docs/ci.md`, "Coverage").
+
+What it cannot see:
+
+- **A path that has no code.** For a fix, list every way into the
+  behaviour (each provider, store, strategy and tool) and test each.
+- **The live suites**, which need real endpoints.
+- **Code run in a child process:** the MCP suite's solo-server tests
+  run the server in a child SBCL, which is not measured.
+- **Some marks are not read.** sb-cover marks some forms not run
+  whether or not a test used them, so `changed` does not list: in a
+  top-level form other than a function definition (`defun`,
+  `defmethod`, `eval:defscorer`), any outside the body of a closure in
+  it, since the form ran when its file loaded (`defvar`, `defstruct`,
+  `define-condition`, `in-package`); in a `defmacro`, any; and in a
+  lambda list, any but on a default that calls a function, so not a
+  binding spec or a constant default, `(key :error)`. A closure's body
+  (a `lambda`'s, a `:method`'s) is read, and so is a default call no
+  caller needed. A macro, a slot's initform or a constant default is
+  tested through the code that uses it.
 
 ## Status and limitations
 

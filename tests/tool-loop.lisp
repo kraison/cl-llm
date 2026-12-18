@@ -165,3 +165,22 @@ directions matters."
     (with-test-provider
       (is (string= "Hello" (llm:ask "hi")))
       (is (= 1 (length (fake-requests d)))))))
+
+(test tool-loop-sends-thinking-blocks-back
+  "#107: the assistant's turn goes back with the blocks it came with."
+  (with-clean-registry
+    (eval '(llm:deftool tool-echo (text) "Echo the text."
+            (format nil "echo:~a" text)))
+    (with-fake-driver (d (:status 200 :body (thinking-reply-fixture))
+                         (:status 200 :body (anthropic-response-fixture)))
+      (with-test-provider
+        (llm:ask "say hi" :tools '(tool-echo))
+        (let* ((body (last-request-body d))
+               (turn (json:jget body "messages" 1 "content")))
+          (is (equal '("thinking" "redacted_thinking" "text" "tool_use")
+                     (map 'list (lambda (b) (gethash "type" b)) turn)))
+          (is (string= "sig-1" (json:jget turn 0 "signature")))
+          (is (equal "" (json:jget turn 0 "thinking")))
+          (is (string= "tool_result"
+                       (json:jget body "messages" 2 "content" 0
+                                  "type"))))))))

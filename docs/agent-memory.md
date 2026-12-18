@@ -51,6 +51,73 @@ All three writers run inside *your* transaction; none opens one.
 Arguments are checked before the write, so a keyword relation or a
 missing producer is a `belief-argument-error` naming the argument.
 
+## Links: a belief between two things
+
+A belief whose subject and object are both things can be stored as
+the edge between their nodes, with the whole belief on the edge
+(vivace-graph's link claims, kraison/vivace-graph#630; #110 here).
+Two things have to be true:
+
+- the relation is declared a link, once per image:
+  `(mem:declare-link-relation "has-installed")`;
+- the object is a thing: its namespace has a registered source
+  (`st:def-source`), so the key names a node.
+
+A belief of a link relation whose object is a value stays a
+`belief-binary`, so one relation name can be a link on one subject
+and a value on another. Nothing else changes for the caller:
+
+```lisp
+(gdb:with-transaction (:graph g)
+  (mem:record-belief g '(:host . "h-17") "has-installed"
+                     '(:package . "openssl-3")
+                     :producer "inventory" :standing :observed))
+```
+
+`record-belief` supersedes a link as it supersedes any belief,
+returns the claim already held when the same object is written
+again, and `recall`, the profiles, `claim-cite`, `retract-belief`
+and `conclude` treat it as they treat a property. A walk along the
+relation from the subject's node reaches the object's node, and
+sees the link only while it holds: not retracted, a presence, valid
+now. History is read with `recall`.
+
+What to know:
+
+- **A link's class.** A link is an edge of a class named by its
+  relation, under `belief-link`. `(typep c 'mem:belief-binary)` is
+  false for it; `mem:belief-object` is true of a link and of a
+  property alike, and is what code that wants "a belief with an
+  object" should test.
+- **Both ends need a node.** With no node for an end the engine
+  signals `st:unresolved-link-endpoint`, which `conclude` records as
+  a refused decision under the family `endpoint`. A host that can
+  make a thing's node binds `mem:*ensure-endpoint*` to a function of
+  the graph, a namespace and a key; it is asked for the subject of
+  every belief and for the object of a link, so a property written
+  first also gets its edge to its thing.
+- **Several objects at once.** `:many t` records one more current
+  object beside the others, closing nothing.
+- **Before a store opens.** A store that holds a link names the
+  link's class in its schema, and the engine does not open a store
+  whose classes the image lacks. `mem:restore-link-relations` brings
+  the classes back from the system directory; `open-scope` and the
+  memory image call it. A program that opens a store itself calls it
+  first.
+  `tests-memory/link-restart.sh` runs it for real: three processes
+  on one store, the last a fresh one that reads a link and writes
+  another (and, given a checkout from before #110, a store that
+  library wrote).
+- **A store that already holds beliefs.** It opens with `belief`
+  declared this way; the engine builds three indexes once at that
+  first open. A relation such a store already holds between two
+  things as vertex beliefs cannot become a link there: its first
+  edge is refused. This library declares none of its own relations
+  links.
+- **Queries.** `(is-a ?c belief-binary)` sees vertices only. A link
+  is read with `(claimed ?c ?subject "has-installed" ?object)`
+  (kraison/vivace-graph#640).
+
 ## Outdated is not wrong
 
 Two axes, deliberately kept apart.
@@ -192,6 +259,23 @@ against beliefs it no longer holds; with no embedder configured the
 `endpoint-vector` vertices exist but carry no vector, and the store is
 lexical-only (spec 2026-09-10-semantic-memory-indexing-design SS2,
 SS4.2).
+
+An endpoint vector names its endpoint by `ev-namespace` and `ev-key`,
+and since #111 a vector whose endpoint is a thing also has a
+`vector-of` edge to the thing's node, so a search hit reaches the thing
+and its links in one hop (`endpoint-vector-node`). `touch-endpoints`
+writes the edge when it makes the vector, finding the node with the
+engine's `source-node` in the writer's transaction; a value endpoint
+(text, an instant, a score) has no node and keeps its keys only, and an
+ambiguous endpoint or one with no node yet writes no edge and the
+belief write goes on. A vector it only clears keeps its edge. The rest
+-- a vector made before its thing's node, a namespace given a source
+later, a store written before #111 -- are linked by
+`link-endpoint-vectors graph :limit n`, which returns `(values linked
+more-p)`: it collects under a read snapshot, writes in one short
+transaction, must be called between transactions, and never collects
+an endpoint with no node, so a loop that stops when a call links
+nothing cannot stall (as the engine's `link-claim-endpoints`).
 
 Cross-producer currency adds two touches to that set (#82), because a
 belief can leave a profile without anyone writing to it:
@@ -574,10 +658,13 @@ matches `UPDATED`.
 
 Capture (`%capture-banner`, `memory/capture.lisp`, spec §4) turns each
 scanned banner into a `memory-banner` source node — `bn-key`
-(`"<note>#<position>"`), `bn-note`, `bn-position`, `bn-kind`,
-`bn-date` (RFC 3339, the banner's own date or the note's `modified`
-stamp when undated), `bn-dated-p`, `bn-link`, `bn-text` — and one
-`annotates` belief:
+(`"<note>#<position>"`), `bn-position`, `bn-kind`, `bn-date` (RFC
+3339, the banner's own date or the note's `modified` stamp when
+undated), `bn-dated-p`, `bn-text` — and one `annotates` belief. Since
+#111 the node no longer names its note or its link by key: `bn-note`
+and `bn-link` are not written or read (they stay in the schema until
+the store's migration removes them, so an older store still opens),
+and the link is a belief of its own, below.
 
 ```
 (:banner . "<note>#<n>") --annotates--> (:memory-note . name)
@@ -591,6 +678,19 @@ superseding another's. A reader reaches a note's banners the other
 way round, through the claims touching it as *object* — `recall
 (:memory-note . name)` for the note's own beliefs, or
 `claims-touching :role :either` to include what points at it.
+
+A banner that carries a link writes it as a belief too (#111):
+
+```
+(:banner . "<note>#<n>") --links-to--> (:memory-note . link)
+```
+
+with `method` the banner's kind and the banner's extent, through the
+same `%assert-from-file` as `annotates`, so a changed link supersedes
+or corrects as `superseded-by` does below. A banner that has lost its
+link, or that the file no longer carries, has its producer's current
+`links-to` retracted. A link to a note the store does not hold is
+written key-only, and the engine links it when the note arrives.
 
 A `SUPERSEDED` or `STALE` banner that carries a link additionally
 writes `(:memory-note . name) --superseded-by--> (:memory-note .
@@ -637,7 +737,8 @@ only, no banner nodes or claims.
 `banner-listing` renders a directory's banners as capture-and-diff
 rows — per note in name order, per banner in position order,
 `(note position kind date link text-digest dated-p)` — diffed against
-`tests-memory/golden/banners.sexp` in the test suite.
+`tests-memory/golden/banners.sexp` in the test suite. The link column
+is the object of the banner's current `links-to` belief (#111).
 
 ## Running a memory image
 

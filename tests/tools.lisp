@@ -333,3 +333,63 @@ changes (the harness wraps tools this way, #85)."
     (is (eq (llm:tool-schema orig) (llm:tool-schema copy)))
     (is (= 2 (llm:call-tool orig args)))
     (is (equal '(5 3) (llm:call-tool copy args)))))
+
+;;; A tool whose arguments are given by a JSON Schema (#106).
+
+(defun nested-schema ()
+  (json:parse "{\"type\":\"object\",\"required\":[\"facts\"],
+\"properties\":{\"facts\":{\"type\":\"array\",
+ \"items\":{\"type\":\"object\",\"required\":[\"of\",\"is\"],
+  \"properties\":{\"of\":{\"type\":\"string\"},
+   \"is\":{\"type\":\"object\",
+    \"properties\":{\"value\":{\"type\":\"integer\"}}}}}},
+\"note\":{\"type\":\"string\"}}}"))
+
+(test schema-tool-keeps-its-schema-for-both-providers
+  (let* ((schema (nested-schema))
+         (tool (llm:make-schema-tool 'put-form "Put the form." schema
+                                     (lambda (arguments) arguments))))
+    (is (string= "put-form" (llm:tool-name tool)))
+    (is (eq schema (llm:tool-schema tool)))
+    (dolist (provider (list (make-instance 'llm:anthropic-provider
+                                           :api-key "k")
+                            (make-instance 'llm:openai-compatible-provider
+                                           :api-key "k"
+                                           :base-url "http://x/v1")))
+      (let ((encoded (json:to-json (llm:encode-tool provider tool))))
+        (is (search "\"items\":{\"type\":\"object\"" encoded))
+        (is (search "\"put-form\"" encoded))))))
+
+(test schema-tool-gets-the-decoded-arguments-whole
+  (let* ((seen nil)
+         (tool (llm:make-schema-tool
+                'put-form "Put the form." (nested-schema)
+                (lambda (arguments) (setf seen arguments) "ok")))
+         (arguments (json:parse "{\"facts\":[{\"of\":\"p\",
+\"is\":{\"value\":3}}],\"note\":\"n\"}")))
+    (is (string= "ok" (cl-llm::call-tool tool arguments)))
+    (is (eq arguments seen))
+    (is (= 3 (json:jget (json:jget (aref (json:jget seen "facts") 0) "is")
+                        "value")))
+    ;; No arguments at all: an empty table, never NIL.
+    (cl-llm::call-tool tool nil)
+    (is (and (hash-table-p seen) (zerop (hash-table-count seen))))))
+
+(test schema-tool-survives-copy-tool-and-reports-its-errors
+  (let* ((tool (llm:make-schema-tool
+                'put-form "Put the form." (nested-schema)
+                (lambda (arguments) (hash-table-count arguments))))
+         (copy (llm:copy-tool
+                tool :function (lambda (&rest arguments)
+                                 (1+ (apply (llm:tool-function tool)
+                                            arguments)))))
+         (failing (llm:make-schema-tool
+                   'put-form "Put the form." (nested-schema)
+                   (lambda (arguments)
+                     (declare (ignore arguments))
+                     (error "no")))))
+    (is (= 3 (cl-llm::call-tool copy (json:parse "{\"a\":1,\"b\":2}"))))
+    (signals llm:llm-tool-error
+      (cl-llm::call-tool failing (json:parse "{}")))
+    (signals error
+      (llm:make-schema-tool 'x "X." "not a schema" #'identity))))

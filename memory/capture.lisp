@@ -78,11 +78,20 @@ and the [date, unknown) validity extent from it (banners spec SS4)."
              (te:unknown-bound)
              :semantics :validity :standing :asserted))))
 
+(defun %retract-banner-link (graph key producer)
+  "No link remains on the banner KEY: retract PRODUCER's current
+LINKS-TO belief on it, if any (#111, as %RETRACT-STALE-SUPERSEDED-BY)."
+  (let ((pred (%current-predecessor graph producer (cons :banner key)
+                                    "links-to")))
+    (when pred (retract-belief pred))))
+
 (defun %capture-banner (graph name banner modified producer)
-  "One banner as a node and its ANNOTATES belief (banners spec SS4).
-A capture reflects the file as truth: a re-dated or re-kinded banner
-under the same key is a CORRECTION, via %ASSERT-FROM-FILE, not a
-supersession RECORD-BELIEF's idempotent path would miss."
+  "One banner as a node, its ANNOTATES belief and, when it has a link,
+its LINKS-TO belief to the note it names (banners spec SS4, #111).  The
+BN-NOTE and BN-LINK slots are no longer written.  A capture reflects
+the file as truth: a re-dated or re-kinded banner under the same key is
+a CORRECTION, via %ASSERT-FROM-FILE, not a supersession
+RECORD-BELIEF's idempotent path would miss."
   (let* ((key (format nil "~a#~a" name (banner-position banner)))
          (kind (string-downcase (symbol-name (banner-kind banner))))
          (old (first (gdb:index-lookup graph 'memory-banner
@@ -91,23 +100,25 @@ supersession RECORD-BELIEF's idempotent path would miss."
         (%banner-date-and-extent banner modified)
       (if old
           (let ((c (gdb:copy old)))
-            (setf (bn-note c) name
-                  (bn-position c) (banner-position banner)
+            (setf (bn-position c) (banner-position banner)
                   (bn-kind c) kind
                   (bn-date c) date
                   (bn-dated-p c) (and (banner-date banner) t)
-                  (bn-link c) (or (banner-link banner) "")
                   (bn-text c) (banner-text banner))
             (gdb:save c))
           (make-memory-banner :graph graph
                               :bn-key key
-                              :bn-note name
                               :bn-position (banner-position banner)
                               :bn-kind kind
                               :bn-date date
                               :bn-dated-p (and (banner-date banner) t)
-                              :bn-link (or (banner-link banner) "")
                               :bn-text (banner-text banner)))
+      (if (banner-link banner)
+          (%assert-from-file graph (cons :banner key) "links-to"
+                             (cons :memory-note (banner-link banner))
+                             :producer producer :method kind
+                             :extent extent)
+          (%retract-banner-link graph key producer))
       (%assert-from-file graph (cons :banner key) "annotates"
                          (cons :memory-note name)
                          :producer producer :method kind :extent extent))))
@@ -147,20 +158,21 @@ banner past position N-NOW -- one the current scan no longer carries
            (and pos (> pos n-now))))))
 
 (defun %retract-removed-banners (graph name producer n-now)
-  "Retract PRODUCER's current ANNOTATES belief on every banner past
-position N-NOW: the file no longer carries it, so its belief must not
-be left looking current (banners spec SS4, finding 2, #14 unit 3 final
-review).  Same producer filter as %CURRENT-PREDECESSOR, so another
-producer's belief is never touched."
+  "Retract PRODUCER's current ANNOTATES and LINKS-TO beliefs on every
+banner past position N-NOW: the file no longer carries it, so its
+beliefs must not be left looking current (banners spec SS4, finding 2,
+#14 unit 3 final review; #111).  Same producer filter as
+%CURRENT-PREDECESSOR, so another producer's belief is never touched."
   (dolist (c (st:claims-touching graph 'belief :memory-note name
                                  :role :object))
-    (when (and (typep c 'belief-binary)
+    (when (and (typep c 'belief-object)
                (string= "annotates" (st:claim-relation c))
                (string= producer (st:claim-producer c))
                (st:claim-current-p c)
                (%open-p c)
                (%removed-banner-p name n-now (st:claim-subject-key c)))
-      (retract-belief c))))
+      (retract-belief c)
+      (%retract-banner-link graph (st:claim-subject-key c) producer))))
 
 (defun %retract-stale-superseded-by (graph name producer)
   "No replacing banner remains on NAME: retract PRODUCER's current

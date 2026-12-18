@@ -78,14 +78,16 @@ operators; never while that persona has runs in flight."
                (incf (persona-state-waiting state))
                (unwind-protect
                     (loop
+                      ;; A stop asked for wins over a deadline due.
+                      (when (%stop-requested-p) (return :stopped))
                       (let ((left (time-left)))
-                        (when (and left (<= left 0)) (return :deadline))
-                        (if left
-                            (bt:condition-wait (persona-state-vacancy state)
-                                               (persona-state-lock state)
-                                               :timeout left)
-                            (bt:condition-wait (persona-state-vacancy state)
-                                               (persona-state-lock state))))
+                        (when (and left (<= left 0)) (return :deadline)))
+                      ;; A slice of at most a second, so STOP-WHEN is
+                      ;; asked again while the slot stays taken (#104).
+                      (let ((left (time-left)))
+                        (bt:condition-wait (persona-state-vacancy state)
+                                           (persona-state-lock state)
+                                           :timeout (if left (min left 1) 1)))
                       (%roll-day state)
                       (cond ((%day-spent-p persona state)
                              ;; Pass the one notify on, or the next

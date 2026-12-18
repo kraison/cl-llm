@@ -124,6 +124,10 @@ text is prose, never a printed form (S6b SS5, recon C2)."
                                               series"
                                          (second report-or-condition)
                                          (third report-or-condition)))))
+                    ((typep report-or-condition
+                            'st:unresolved-link-endpoint)
+                     (list (cons "endpoint"
+                                 (princ-to-string report-or-condition))))
                     (t (list (cons "commit"
                                    (princ-to-string
                                     report-or-condition)))))))
@@ -168,7 +172,8 @@ default)."
 
 (defun %governing-prior (proposal producer scope)
   "For a (:BELIEF ...) PROPOSAL, (values PRIOR STORE): the current open
-binary claim of the same series, across SCOPE, whose validity start is
+claim with an object of the same series, across SCOPE, whose validity
+start is
 latest but not after the proposal's; the first store in scope order on
 a tie.  NIL for an absence: this cross-store pre-read still ignores it
 (recon C3), though RECORD-ABSENCE now closes a prior in its own series
@@ -181,7 +186,7 @@ inside one store.  Caller holds the snapshots."
             (best nil) (best-store nil))
         (dolist (g scope (values best best-store))
           (dolist (c (%series g producer subject relation))
-            (when (and (typep c 'belief-binary)
+            (when (and (typep c 'belief-object)
                        (st:claim-current-p c)
                        (%open-p c)
                        (not (local-time:timestamp< start
@@ -254,6 +259,9 @@ backstops its own store."
                         rule rule-version))
       (gdb:constraint-violation (c)
         ;; The report is advisory (SS2); the commit is the enforcement.
+        (%write-refusal graph id c pairs producer rule rule-version))
+      (st:unresolved-link-endpoint (c)
+        ;; A link whose end has no node (#110).
         (%write-refusal graph id c pairs producer rule rule-version)))))
 
 (defstruct decision-record

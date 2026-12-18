@@ -23,6 +23,37 @@
       (is (= 2 (length (json:jget r "rows"))))
       (is (eq nil (json:jget r "truncated"))))))
 
+;; A kind of thing, so a (:query-thing . KEY) end has a node (#110).
+(graph-db.spacetime:def-source query-thing :cl-llm-memory
+    ((thing-key :initarg :thing-key))
+  :identity     (:namespace :query-thing :key-slot thing-key)
+  :space        :none
+  :time         :none
+  :attribution  :none
+  :sensitivity  (:class :public)
+  :registration :none
+  :indexed-text :none)
+
+(test a-guarded-query-finds-a-link-through-claimed
+  "#110: a belief stored as a link is an edge, which (is-a ?c
+belief-binary) never matches; CLAIMED/4 reads it."
+  (with-stores (w p)
+    (mem:declare-link-relation "query-runs")
+    (gdb:with-transaction (:graph w)
+      (make-query-thing :graph w :thing-key "a")
+      (make-query-thing :graph w :thing-key "b")
+      (mem:record-belief w '(:query-thing . "a") "query-runs"
+                         '(:query-thing . "b")
+                         :producer +p+ :standing :observed))
+    (let* ((tool (prolog:make-query-tool (list w p)))
+           (rows (lambda (text)
+                   (length (json:jget
+                            (json:parse
+                             (llm:call-tool tool (%args "text" text)))
+                            "rows")))))
+      (is (= 1 (funcall rows "(claimed ?c ?s \"query-runs\" ?o)")))
+      (is (= 0 (funcall rows "(is-a ?c belief-binary)"))))))
+
 (test query-names-a-store-in-scope
   (with-stores (w p)
     (%belief p "owner" '(:person . "kevin"))

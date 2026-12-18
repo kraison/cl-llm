@@ -1,7 +1,10 @@
 # cl-llm architecture
 
-Drawn from main at 3a672e2, 2026-12-04. Each figure names the files it
-rests on. The figures are SVG files drawn by
+Drawn from main at 3a672e2, 2026-12-04; the memory store's figure
+was brought up to 1be6801 on 2026-12-15 (#110: a belief that is a
+link), and to the `memory-key-slots-111` branch on 2026-12-16 (#111: an
+endpoint vector's `vector-of` edge; a banner's note and link as
+beliefs). Each figure names the files it rests on. The figures are SVG files drawn by
 `docs/architecture/figures.py`, with every box placed by hand, using
 the shared helpers in `svgfig.py` (vendored). When a change alters what
 a figure shows, edit that figure's function, run
@@ -31,7 +34,7 @@ the core's retry layer. `rag/vivace` keeps those chunks in a graph
 store. `harness` runs a named persona as a bounded, guarded call.
 `rag/chat` builds one grounded chat turn from three harness runs. The
 conversation store protocol is in the core, which also has a file
-store; `conversation/vivace` adds a graph one. `eval` and `rag/eval`
+store; `conversation/vivace` adds two graph ones. `eval` and `rag/eval`
 score answers and evidence.
 
 ![The language-model side](architecture/llm.svg)
@@ -42,7 +45,8 @@ systems.
 *Drawn from:* `cl-llm.asd` (each `:depends-on`), `src/facade.lisp`,
 `src/retry.lisp`, `rag/embed.lisp`, `rag/answer.lisp`,
 `rag-chat/turn.lisp`, `harness/guard.lisp`, `harness/run-persona.lisp`,
-`vivace/store.lisp`, `conversation-vivace/store.lisp`, `eval/run.lisp`,
+`vivace/store.lisp`, `conversation-vivace/store.lisp`,
+`conversation-vivace/turn-store.lisp`, `eval/run.lisp`,
 `rag-eval/scorers.lisp`.
 
 ## The agent side
@@ -142,18 +146,27 @@ key, with a producer, a standing and two extents, when it held and
 when it was stored. A decision is not a record of its own: it is the
 trace claims that share a decision id. Notes and their banners are
 sources, so a claim about one gets the engine's edge to it; every
-other endpoint is only a namespace and key. An endpoint vector holds
-one endpoint's embedding for one model.
+other endpoint is only a namespace and key. A host can declare a
+relation a link (`declare-link-relation`): a belief of it whose
+object is a thing with a node is then stored as the edge between the
+two things' nodes, a `belief-link`, and read like any other belief.
+An endpoint vector holds one endpoint's embedding for one model, and
+when the endpoint is a source, a `vector-of` edge to its node (#111).
+A banner names its note and its link only through its `annotates` and
+`links-to` beliefs; its `bn-note` and `bn-link` slots are no longer
+written.
 
 ![The memory store](architecture/memory.svg)
 
 Left out: the engine's indexes and unique constraints on the claim
 families; the vocabularies (`docs/agent-memory.md` lists them).
 
-*Drawn from:* `memory/schema.lisp`, `memory/write.lisp`,
+*Drawn from:* `memory/schema.lisp`, `memory/links.lisp`,
+`memory/write.lisp`,
 `memory/trace.lisp`, `memory/capture.lisp`, `memory/banners.lisp`,
-`memory/cite.lisp`, `memory/recall.lisp`, and vivace-graph's
-`spacetime/claim.lisp` and `spacetime/link.lisp`.
+`memory/cite.lisp`, `memory/recall.lisp`, `memory/profile.lisp`
+(`touch-endpoints`, `link-endpoint-vectors`), and vivace-graph's
+`spacetime/claim.lisp` and `spacetime/link.lisp` (`source-node`).
 
 ## Conversations and retrieval
 
@@ -171,6 +184,7 @@ bounds, and the streamed response.
 
 *Drawn from:* `src/core.lisp`, `src/stored-conversation.lisp`,
 `src/conversation-store.lisp`, `conversation-vivace/store.lisp`,
+`conversation-vivace/turn-store.lisp`,
 `rag/document.lisp`, `rag/store.lisp`, `rag/sparse.lisp`,
 `vivace/schema.lisp`, `vivace/store.lisp`.
 

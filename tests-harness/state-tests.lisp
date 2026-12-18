@@ -165,3 +165,134 @@
         (destructuring-bind (reason . seconds) (bt:join-thread thread)
           (is (eq :daily-budget reason))
           (is (< seconds 5) "a queued run waited ~,1f s" seconds))))))
+
+;;; STOP-WHEN and the persona's slot (#104)
+
+(test a-stopped-run-frees-its-slot
+  (harness:reset-persona-state)
+  (multiple-value-bind (provider calls)
+      (scripted (tool-response "tool-echo" "{\"text\":\"a\"}"
+                               :in 40 :out 10)
+                (text-response "done"))
+    (let* ((askings 0)
+           (p (harness:make-persona
+               :name "t-stop-slot" :max-concurrent 1
+               :tools (list (echo-tool)) :provider provider))
+           (stopped (harness:run-persona
+                     p "first"
+                     :stop-when (lambda ()
+                                  (incf askings)
+                                  (>= askings 2)))))
+      (is (eq :stopped (harness:run-stop-reason stopped)))
+      (is (= 1 (funcall calls)) "the stopped run made ~d requests"
+          (funcall calls))
+      (let ((second (harness:run-persona p "second")))
+        (is (eq :end-turn (harness:run-stop-reason second)))
+        (is (eql 0 (nth-value 2 (harness:persona-usage "t-stop-slot")))
+            "the persona still has a run active")
+        (is (>= (nth-value 0 (harness:persona-usage "t-stop-slot")) 50)
+            "the stopped run's tokens were not counted")))))
+
+(test a-waiting-run-can-be-stopped
+  ;; Asked while it waits, not only as it joins the queue: STOP-WHEN
+  ;; turns true once the run is waiting.  The run is in a thread of
+  ;; its own so that one never stopped fails here and hangs nothing.
+  (harness:reset-persona-state)
+  (let* ((lock (bt:make-lock "t-stop-queue"))
+         (entered (bt:make-semaphore))
+         (done (bt:make-semaphore))
+         (holder (harness:make-persona
+                  :name "t-stop-queue" :max-queued 1
+                  :provider (llm:make-mock-provider
+                             :responder (lambda (c)
+                                          (declare (ignore c))
+                                          (bt:signal-semaphore entered)
+                                          (bt:with-lock-held (lock)
+                                            (text-response "held"))))))
+         (queued (harness:make-persona
+                  :name "t-stop-queue" :max-queued 1
+                  :provider (scripted (text-response "never"))))
+         (asked nil)
+         (result nil)
+         (first nil)
+         (second nil))
+    (bt:acquire-lock lock)
+    (unwind-protect
+         (progn
+           (setf first
+                 (bt:make-thread
+                  (lambda () (harness:run-persona holder "first"))))
+           (is (bt:wait-on-semaphore entered :timeout 10))
+           (setf second
+                 (bt:make-thread
+                  (lambda ()
+                    (setf result
+                          (harness:run-persona
+                           queued "second"
+                           :stop-when (lambda () asked)))
+                    (bt:signal-semaphore done))))
+           (loop repeat 100
+                 until (eql 1 (waiting-count "t-stop-queue"))
+                 do (sleep 0.02))
+           (is (eql 1 (waiting-count "t-stop-queue")))
+           (setf asked t)
+           (is (bt:wait-on-semaphore done :timeout 5)
+               "the waiting run was not stopped")
+           (is (and result
+                    (eq :stopped (harness:run-stop-reason result))))
+           (is (eql 0 (waiting-count "t-stop-queue"))))
+      (bt:release-lock lock)
+      (when first (bt:join-thread first))
+      (when second (bt:join-thread second)))))
+
+(test a-waiting-run-whose-stop-when-fails-is-a-returned-run
+  ;; In a thread of its own, as above: a run whose STOP-WHEN is never
+  ;; asked while it waits fails here and hangs nothing.
+  (harness:reset-persona-state)
+  (let* ((lock (bt:make-lock "t-stop-queue-fail"))
+         (entered (bt:make-semaphore))
+         (done (bt:make-semaphore))
+         (holder (harness:make-persona
+                  :name "t-stop-queue-fail" :max-queued 1
+                  :provider (llm:make-mock-provider
+                             :responder (lambda (c)
+                                          (declare (ignore c))
+                                          (bt:signal-semaphore entered)
+                                          (bt:with-lock-held (lock)
+                                            (text-response "held"))))))
+         (queued (harness:make-persona
+                  :name "t-stop-queue-fail" :max-queued 1
+                  :provider (scripted (text-response "never"))))
+         (result nil)
+         (first nil)
+         (second nil))
+    (bt:acquire-lock lock)
+    (unwind-protect
+         (progn
+           (setf first
+                 (bt:make-thread
+                  (lambda () (harness:run-persona holder "first"))))
+           (is (bt:wait-on-semaphore entered :timeout 10))
+           (setf second
+                 (bt:make-thread
+                  (lambda ()
+                    (setf result
+                          (ignore-errors
+                           (harness:run-persona
+                            queued "second"
+                            :stop-when
+                            (lambda () (error "stop-when failed")))))
+                    (bt:signal-semaphore done))))
+           (is (bt:wait-on-semaphore done :timeout 5)
+               "the waiting run did not return")
+           (is (and result
+                    (eq :error (harness:run-stop-reason result))))
+           (is (and result (typep (harness:run-error result) 'error)))
+           (is (eql 0 (waiting-count "t-stop-queue-fail"))))
+      (bt:release-lock lock)
+      (when first (bt:join-thread first))
+      (when second (bt:join-thread second)))
+    ;; The slot was never taken by the failed run: a third is admitted.
+    (is (eq :end-turn
+            (harness:run-stop-reason
+             (harness:run-persona queued "third"))))))

@@ -458,7 +458,7 @@ def fig_indexer():
 # belief family over the endpoint vector.  Right (x 840): the trace
 # family.
 def fig_memory():
-    f = Fig("f6", 1180, 560,
+    f = Fig("f6", 1180, 574,
             "the memory store: beliefs and decision traces are temporal "
             "claims about endpoints; notes and banners are the sources "
             "they can link to; an endpoint vector embeds an endpoint")
@@ -469,11 +469,12 @@ def fig_memory():
                     "capture-memory-dir", w=240, store=True)
     ban = f.entity(40, 280, "SOURCE · memory/schema.lisp", "memory-banner",
                    "bn-key: <note>#<position>",
-                   [f"bn-note {D} note-name", "bn-position, bn-kind",
-                    "bn-date, bn-text, bn-link"],
+                   ["bn-position, bn-kind",
+                    "bn-date, bn-text",
+                    "bn-note, bn-link: unused"],
                    "scan-banners in capture", w=240, store=True)
     bel = f.entity(420, 60, "CLAIM FAMILY · graph-db/spacetime",
-                   "belief (unary, binary)",
+                   "belief (unary, binary, link)",
                    "producer, subject, relation, start",
                    ["subject: namespace . key",
                     "object: namespace . key (binary)",
@@ -505,10 +506,11 @@ def fig_memory():
     f.edge([(bel["x"], y), (330, y), (330, ban["row"](0)),
             (ban["r"], ban["row"](0))])
     f.label(336, 250, "subject-of, object-of")
+    # a vector's edge to its thing's node, any source (#111)
+    y = ev["row"](0)
+    f.edge([(ev["x"], y), (ban["r"], y)])
+    f.label(350, y - 6, "vector-of", "middle")
     # links by value
-    f.edge([(ban["x"], ban["row"](0) + 15), (20, ban["row"](0) + 15),
-            (20, note["row"](0)), (note["x"], note["row"](0))], "soft")
-    f.label(14, 240, "by name", "middle", rotate=-90)
     y = tr["row"](2)
     f.edge([(tr["x"], y), (bel["r"], y)], "soft")
     f.label(795, y - 6, "a cite", "middle")
@@ -520,13 +522,20 @@ def fig_memory():
            "Superseded-by and outdated-by are worked out when recall",
            "t3")
     f.text(30, 502, "reads; a retraction closes the transaction extent "
-           "and deletes nothing. Only memory-note and memory-banner "
-           "nodes get the engine's edges; every other endpoint", "t3")
+           "and deletes nothing. Only sources (memory-note, "
+           "memory-banner, a host's own) get edges; every other "
+           "endpoint", "t3")
     f.text(30, 516, "is a namespace . key pair, such as :digest for a "
-           "note's content hash. Left out: the engine's indexes and "
-           "constraints on the claim families.", "t3")
-    f.text(30, 530, "Solid: the engine's edges. Dashed: a link by value, "
-           "not an edge.", "t3")
+           "note's content hash. A banner's note and link are its "
+           "annotates and links-to beliefs. Left out: the engine's "
+           "indexes and constraints.", "t3")
+    f.text(30, 530, "A belief of a relation a host declared a link "
+           "(declare-link-relation), whose object is a thing with a "
+           "node, is itself the edge from its subject's node to its "
+           "object's (belief-link), with", "t3")
+    f.text(30, 544, "every claim slot on the edge. No relation is a "
+           "link until a host declares one. Solid: an edge; vector-of "
+           "reaches any source's node. Dashed: a link by value.", "t3")
     return f.svg()
 
 

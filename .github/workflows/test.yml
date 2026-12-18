@@ -83,3 +83,11 @@ jobs:
             --eval '(asdf:test-system :cl-llm/harness)' \
             --eval '(asdf:test-system :cl-llm/conversation/vivace)' \
             --eval '(asdf:test-system :cl-llm/rag/chat)'
+
+      - name: a store that holds a link reopens in a fresh process
+        # Three images on one scratch store (#110): the restart a
+        # one-image test can only imitate.
+        run: |
+          D="$HOME/ci-deps-cl-llm"
+          LINK_RESTART_REGISTRY="$D/vivace-graph:$D/cl-temporal-extent:$D/cl-mcp:$D/opsis" \
+            tests-memory/link-restart.sh

@@ -34,7 +34,12 @@ parameter, in the same declaration order as PARAMETER-NAMES. Computed by
 MAKE-TOOL when the tool is built, so POSITIONAL-ARGUMENTS never has to
 re-derive requiredness or default values from the JSON schema -- which
 cannot represent \"no default\" and \"default is NIL\" distinguishably once
-the value has round-tripped through JSON."))
+the value has round-tripped through JSON.")
+   (whole-arguments-p :initarg :whole-arguments-p :initform nil
+                      :reader tool-whole-arguments-p
+                      :documentation "True for a MAKE-SCHEMA-TOOL tool:
+its function takes the decoded arguments object, not positional
+arguments (#106)."))
   (:documentation "A Lisp function the model may call, plus its schema."))
 
 (defstruct (parameter-spec (:constructor make-parameter-spec (name required-p default)))
@@ -236,6 +241,21 @@ graph or per scope, not per image (agent-tools design SS4)."
                  :parameter-specs (mapcar #'parameter-spec-of
                                           (remove '&optional parameters))))
 
+(defun make-schema-tool (name description schema function)
+  "A TOOL whose arguments are given by SCHEMA, a JSON Schema object as a
+hash table, sent to the provider as it is.  FUNCTION takes one argument:
+the decoded arguments, a hash table with string keys, empty when the
+model sent none.  For arguments a DEFTOOL lambda list cannot say: an
+array of objects, an object in an object.  Not registered (#106)."
+  (check-type description string)
+  (check-type schema hash-table)
+  (make-instance 'tool
+                 :name (string-downcase (string name))
+                 :description description
+                 :schema schema
+                 :function function
+                 :whole-arguments-p t))
+
 (defun copy-tool (tool &key (function (tool-function tool)))
   "A new TOOL like TOOL -- name, description, schema, argument order --
 with FUNCTION as its body.  Not registered (the harness wraps tools
@@ -246,7 +266,8 @@ this way, #85)."
                  :schema (tool-schema tool)
                  :function function
                  :parameter-names (tool-parameter-names tool)
-                 :parameter-specs (tool-parameter-specs tool)))
+                 :parameter-specs (tool-parameter-specs tool)
+                 :whole-arguments-p (tool-whole-arguments-p tool)))
 
 (defmacro deftool (name parameters docstring &body body)
   "Define NAME as an ordinary function AND register it as a tool the model may
@@ -314,7 +335,11 @@ keywords are not garbage-collected)."
 Signals LLM-TOOL-ERROR if the tool body signals, or if a required argument is
 missing, so a misbehaving model or tool cannot crash the loop opaquely."
   (handler-case
-      (apply (tool-function tool) (positional-arguments tool arguments))
+      (if (tool-whole-arguments-p tool)
+          (funcall (tool-function tool)
+                   (or arguments (make-hash-table :test 'equal)))
+          (apply (tool-function tool)
+                 (positional-arguments tool arguments)))
     (c:llm-error (e) (error e))
     (error (e)
       (error 'c:llm-tool-error :tool-name (tool-name tool)

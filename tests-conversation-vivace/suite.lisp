@@ -7,8 +7,10 @@
 (in-suite :cl-llm-conversation-vivace)
 
 (defparameter +graph-name+ :cl-llm-conversations-test)
+(defparameter +turn-graph-name+ :cl-llm-turn-conversations-test)
 
 (cv:define-conversation-store :cl-llm-conversations-test)
+(cv:define-turn-conversation-store :cl-llm-turn-conversations-test)
 
 (defun %scratch (prefix)
   (format nil "/tmp/cl-llm-~a-~a-~a/"
@@ -32,6 +34,25 @@ graph's directory are deleted afterwards."
   `(%call-with-graph (lambda (,graph ,dir)
                        (declare (ignorable ,dir))
                        ,@body)))
+
+(defun %call-with-turn-graph (fn)
+  "FN of (graph dir) on a fresh turn-store graph; both directories go."
+  (let* ((dir (%scratch "turn-graph"))
+         (gdb:*system-directory* (%scratch "turn-sys"))
+         (graph (gdb:make-graph +turn-graph-name+ dir
+                                 :buffer-pool-size 1000)))
+    (unwind-protect (funcall fn graph dir)
+      (ignore-errors (gdb:close-graph graph))
+      (ignore-errors (uiop:delete-directory-tree (pathname dir)
+                                                 :validate t))
+      (ignore-errors (uiop:delete-directory-tree
+                      (pathname gdb:*system-directory*)
+                      :validate t :if-does-not-exist :ignore)))))
+
+(defmacro with-turn-graph ((graph &optional (dir (gensym "DIR"))) &body body)
+  `(%call-with-turn-graph (lambda (,graph ,dir)
+                            (declare (ignorable ,dir))
+                            ,@body)))
 
 (defun %ann (&rest kv)
   (let ((h (make-hash-table :test #'equal)))

@@ -29,6 +29,16 @@ decoded JSON arguments, keyed by string."))
    (errorp :initarg :errorp :initform nil :accessor part-error-p))
   (:documentation "The result of executing a tool, sent back to the model."))
 
+(defclass opaque-part (content-part)
+  ((payload :initarg :payload :accessor part-payload))
+  (:documentation "A provider's own block that the library does not
+read: PAYLOAD is its decoded JSON, sent back as it came to the provider
+that made it.  The trap: a JSON null in it reads back as false
+(JSON:PARSE).  docs/conversations.md, \"Opaque parts\" (#107)."))
+
+(defun make-opaque-part (payload)
+  (make-instance 'opaque-part :payload payload))
+
 (defun make-text-part (text)
   (make-instance 'text-part :text text))
 

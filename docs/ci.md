@@ -55,3 +55,17 @@ semantic index's own variables (#80): with `CL_LLM_MEMORY_EMBED_URL`,
 routing of spec 2026-09-10 SS7 against that live model at that floor,
 and skips it otherwise -- so CI, which exports none of them, never
 embeds anything.
+
+## Coverage
+
+`.github/workflows/coverage.yml` runs the offline suites under SBCL's
+sb-cover nightly (04:13 UTC) and by hand, never on a push (#102). It
+refreshes the dependencies as `test.yml` does, into the same
+`~/ci-deps-cl-llm`: this repository's one runner takes one job at a
+time, so the two never refresh it at once. It runs `tests/coverage.sh`
+with its own FASL cache, `~/.cache/cl-llm-ci-coverage`, so no ordinary
+build loads an instrumented FASL. The per-file tables go to the run's
+summary, and the reports to its `coverage-report` artifact, kept 30
+days. A run takes about 6 minutes, 8 when the dependencies change. The
+README's Testing section says how to read a report and what it cannot
+see.

@@ -7,12 +7,18 @@
 (in-package #:cl-llm.harness)
 
 (define-condition run-stop (condition)
-  ((reason :initarg :reason :reader run-stop-reason-of))
+  ((reason :initarg :reason :reader run-stop-reason-of)
+   (error :initarg :error :initform nil :reader run-stop-error-of
+          :documentation "With the reason :ERROR, the error."))
   (:documentation "A guard stopping the run.  Not an ERROR, so core's
 tool handlers, which catch errors, let it through to RUN-PERSONA."))
 
 (defvar *deadline* nil
   "The current run's deadline on *CLOCK*, or NIL.")
+
+(defvar *stop-when* nil
+  "The current run's STOP-WHEN, a function of no arguments, or NIL.
+The guards ask it wherever they check the deadline (#104).")
 
 (defun %now () (funcall *clock*))
 
@@ -21,14 +27,24 @@ tool handlers, which catch errors, let it through to RUN-PERSONA."))
 a run or when the persona has no :max-seconds.  For tool bodies."
   (and *deadline* (max 0 (- *deadline* (%now)))))
 
-(defun %stop (reason)
-  (signal 'run-stop :reason reason)
+(defun %stop (reason &optional error)
+  (signal 'run-stop :reason reason :error error)
   (error "cl-llm.harness: guard stop ~s outside RUN-PERSONA" reason))
 
 (defun %check-deadline ()
   (let ((left (time-left)))
     (when (and left (<= left 0))
       (%stop :deadline))))
+
+(defun %stop-requested-p ()
+  (and *stop-when* (funcall *stop-when*)))
+
+(defun %check-stop ()
+  ;; An error of STOP-WHEN's leaves as a stop, not as an error: core's
+  ;; tool handler would make a tool result of it and go on.
+  (when (handler-case (%stop-requested-p)
+          (error (e) (%stop :error e)))
+    (%stop :stopped)))
 
 (defun %request-timeout ()
   "LLM:*TIMEOUT*, capped by the time left; unchanged with no deadline."
@@ -58,6 +74,7 @@ every model response.")
                              &key tools)
   (let ((run (guarded-run provider))
         (persona (guarded-persona provider)))
+    (%check-stop)
     (%check-deadline)
     (let ((budget (persona-max-run-tokens persona)))
       (when (and budget (>= (%run-tokens run) budget))
@@ -90,6 +107,7 @@ every model response.")
     (llm:copy-tool
      tool
      :function (lambda (&rest arguments)
+                 (%check-stop)
                  (%check-deadline)
                  (let ((done nil) (result nil) (failure nil))
                    (unwind-protect
