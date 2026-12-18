@@ -26,6 +26,18 @@
 (defmacro with-memory-graph ((g) &body body)
   `(%call-with-graph (lambda (,g) ,@body)))
 
+(defun %stored-entry (node name)
+  "The entry of (GDB:DATA NODE) whose car's SYMBOL-NAME is NAME, or
+NIL -- a slot a store written before #112 still carries (#112).  For
+banners only: it reads BN-KEY first, since data loads lazily and a
+fresh node's unread data would answer NIL."
+  (mem:bn-key node)
+  (find name (gdb:data node)
+        :key (lambda (entry)
+               (and (consp entry) (car entry)
+                    (symbol-name (car entry))))
+        :test #'string=))
+
 (defun %ts (string)
   (local-time:parse-timestring string))
 

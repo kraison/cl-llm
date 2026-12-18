@@ -154,7 +154,10 @@ An endpoint vector holds one endpoint's embedding for one model, and
 when the endpoint is a source, a `vector-of` edge to its node (#111).
 A banner names its note and its link only through its `annotates` and
 `links-to` beliefs; its `bn-note` and `bn-link` slots are no longer
-written.
+written. A store written before #112 opens with `:if-migration-pending
+:migrate` and a `:migration-backup` directory, then
+`(gdb:migrate-store graph)` on a thread of its own links the vectors; a
+fresh store needs nothing.
 
 ![The memory store](architecture/memory.svg)
 
