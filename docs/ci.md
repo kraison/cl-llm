@@ -30,14 +30,13 @@ system with no `:in-order-to` test-op is a silent no-op, and the
 claims step was exactly that from 2026-08-31 to 2026-09-01 (#26).
 Read the log once when a step is added, not just the verdict.
 
-## The hosted workflow is a manual fallback
+## No hosted fallback
 
-`.github/workflows/ci.yml` (GitHub-hosted, core suite only, fresh
-SBCL and Quicklisp each run) triggered on the same pushes and pull
-requests until 2026-09-06, so the core suite ran twice per event.  It
-now runs only on `workflow_dispatch`: use it from the Actions tab when
-the self-hosted runner is down and a verdict is needed on the core
-suite alone.
+A GitHub-hosted workflow, `ci.yml` (core suite only), ran the core
+suite a second time on every event until 2026-09-06, then only by
+hand as a fallback for when the self-hosted runner was down. It is
+gone: the CI service this repository now uses has no hosted
+runners, so `test.yml` on the self-hosted runner is the only one.
 
 ## The live suites are not run here
 
