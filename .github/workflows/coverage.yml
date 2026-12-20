@@ -57,8 +57,10 @@ jobs:
             echo '```'
             python3 tests/coverage-report.py summary "$RUNNER_TEMP/coverage"
             echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      # Forgejo's fork: actions' v4 refuses any server but github.com
+      # (infra#293)
+      - uses: https://data.forgejo.org/forgejo/upload-artifact@v4
         if: always()
         with:
           name: coverage-report

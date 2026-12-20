@@ -67,7 +67,9 @@ refreshes the dependencies as `test.yml` does, into the same
 time, so the two never refresh it at once. It runs `tests/coverage.sh`
 with its own FASL cache, `~/.cache/cl-llm-ci-coverage`, so no ordinary
 build loads an instrumented FASL. The per-file tables go to the run's
-summary, and the reports to its `coverage-report` artifact, kept 30
-days. A run takes about 6 minutes, 8 when the dependencies change. The
+log (Forgejo discards a job's summary), and the reports to its
+`coverage-report` artifact, kept 30 days. The upload is Forgejo's fork
+of `upload-artifact`: `actions/upload-artifact@v4` refuses any server
+but github.com (kraison/infra#293). A run takes about 6 minutes, 8 when the dependencies change. The
 README's Testing section says how to read a report and what it cannot
 see.
